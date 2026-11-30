@@ -147,8 +147,14 @@ export const sfx = {
   // ---- lake ----
   /** One beat of the outboard motor. Short and low so it sits under the music. */
   putt: () => {
-    tone(72, now(), 0.05, 0.06, 'triangle');
-    hiss(now(), 0.025, 0.035, 320);
+    tone(72, now(), 0.06, 0.15, 'triangle');
+    hiss(now(), 0.03, 0.08, 320);
+  },
+
+  /** The boost kicking in: a short rush of air and water. */
+  boost: () => {
+    hiss(now(), 0.28, 0.14, 900, undefined, 0.8);
+    tone(110, now(), 0.16, 0.07, 'triangle', undefined, 220);
   },
 
   // ---- river ----

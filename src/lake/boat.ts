@@ -13,24 +13,39 @@ export interface Boat {
   heading: number; // radians; forward is (cos, sin)
   speed: number; // along the heading, under power
   vel: P; // under tow
+  fuel: number; // 0..1: the boost tank
+  boosting: boolean;
+  spent: boolean; // ran dry: no boost until the tank has some back in it
 }
 
 const B = TUNING.boat;
 const T = TUNING.tow;
 
-export const makeBoat = (pos: P, heading: number): Boat => ({ pos: { ...pos }, heading, speed: 0, vel: { x: 0, y: 0 } });
+export const makeBoat = (pos: P, heading: number): Boat => ({ pos: { ...pos }, heading, speed: 0, vel: { x: 0, y: 0 }, fuel: 1, boosting: false, spent: false });
 export const forward = (b: Boat): P => ({ x: Math.cos(b.heading), y: Math.sin(b.heading) });
 
 /**
  * One step under power. `throttle` and `steer` are -1..1. `surge` scales the engine for
  * this instant (it pulses with the beat). `extraDrag` settles the boat while fishing.
- * Returns true if it bumped into something.
+ * `wantBoost` is the boost button: it only does anything going forward with boost in
+ * the tank. Returns true if it bumped into something.
  */
-export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0): boolean {
-  const push = throttle >= 0 ? B.accel * throttle : B.reverse * throttle;
-  b.speed += push * surge * dt;
+export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, wantBoost = false): boolean {
+  if (b.spent && b.fuel >= B.boostRestart) b.spent = false;
+  b.boosting = wantBoost && throttle > 0 && b.fuel > 0 && !b.spent;
+  if (b.boosting) {
+    b.fuel = Math.max(0, b.fuel - dt / B.boostSeconds);
+    if (b.fuel === 0) b.spent = true;
+  } else b.fuel = Math.min(1, b.fuel + dt / B.boostRefill);
+  const before = b.speed;
+  const push = throttle >= 0 ? B.accel * throttle * (b.boosting ? B.boostAccel : 1) : B.reverse * throttle;
+  b.speed += push * (b.boosting ? 1 : surge) * dt;
   b.speed *= Math.exp(-(B.drag + extraDrag) * dt);
-  b.speed = Math.max(-B.maxSpeed * 0.4, Math.min(B.maxSpeed, b.speed));
+  const top = b.boosting ? B.boostSpeed : B.maxSpeed;
+  // Coming off the boost it eases back to cruising speed instead of stopping dead.
+  // The engine cannot push it past the top speed; anything above that is only left over.
+  if (b.speed > top) b.speed = Math.max(top, Math.min(b.speed, before - (before - top) * Math.min(1, 2.5 * dt)));
+  b.speed = Math.max(-B.maxSpeed * 0.4, Math.min(B.boostSpeed, b.speed));
   // A boat steers with water moving past it: it turns best at speed, and backwards in reverse.
   const k = Math.min(1, Math.abs(b.speed) / (B.maxSpeed * 0.5));
   const rate = B.turnAtRest + (B.turn - B.turnAtRest) * k;
@@ -44,7 +59,7 @@ export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, 
     // Only the part of the speed going into the obstacle is lost.
     const into = -(f.x * res.n.x + f.y * res.n.y);
     const hard = into > 0.3 && Math.abs(b.speed) > 25;
-    if (into > 0) b.speed *= 1 - 0.8 * into;
+    if (into > 0) b.speed *= 1 - 0.8 * Math.min(1, into);
     return hard;
   }
   return false;
@@ -58,6 +73,14 @@ export function tug(b: Boat, toward: P, amount: number): void {
   if (d < 0.001) return;
   b.vel.x += (dx / d) * amount;
   b.vel.y += (dy / d) * amount;
+}
+
+/** A tug in a direction (it need not be a unit vector; only its direction is used). */
+export function tugDir(b: Boat, dir: P, amount: number): void {
+  const d = Math.hypot(dir.x, dir.y);
+  if (d < 0.001) return;
+  b.vel.x += (dir.x / d) * amount;
+  b.vel.y += (dir.y / d) * amount;
 }
 
 /**

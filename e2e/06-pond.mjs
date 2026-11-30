@@ -21,6 +21,26 @@ const state = (p) => p.evaluate(() => window.__game.lake.debug());
   await p.close();
 }
 
+// 2.1 The boost.
+{
+  const p = await open(b, '?scene=pond&seed=3&bot=boost');
+  let top = 0;
+  let sawBoost = false;
+  let sawEmpty = false;
+  for (let i = 0; i < 40; i++) {
+    await sleep(150);
+    const d = await state(p);
+    top = Math.max(top, d.boat.speed);
+    sawBoost ||= d.boat.boosting;
+    sawEmpty ||= d.boat.fuel < 0.1;
+  }
+  check(sawBoost && top > 200, `holding SHIFT boosts the boat (top speed ${Math.round(top)})`);
+  check(sawEmpty, 'the tank runs down');
+  check((await state(p)).boat.inLake, 'still on the water');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
 /** Runs the scene until the catch card is up (or time runs out). Records what happened on the way. */
 async function untilCard(p, secs) {
   const seen = new Set();
@@ -47,6 +67,13 @@ async function untilCard(p, secs) {
   check(seen.has('cast') && seen.has('fish'), 'the bot cast on the beat and the fly landed');
   check(seen.has('quick'), 'an ordinary fish is a quick yank');
   check(d.mode === 'card' && d.card.landed && d.card.species === 'bluegill', 'the bluegill is in the boat');
+  // 2.2 The catch does not stay on the boat once the card is closed.
+  await p.evaluate(() => { const g = window.__game; g.input.botDriving = false; });
+  await sleep(700);
+  await p.mouse.click(720, 200);
+  await sleep(1500);
+  const after = await state(p);
+  check(after.mode !== 'card' && after.trophy === false, 'after the card is closed the catch is back in the water');
   check(maxView === 0, 'the camera never left the boat for an ordinary fish');
   // 1.8 The log survives leaving and coming back.
   await p.goto(GAME + '?scene=pondlog');
@@ -66,6 +93,7 @@ async function untilCard(p, secs) {
   check(maxView === 1, 'the camera went all the way overhead');
   check(d.mode === 'card' && d.card.landed && d.card.species === 'pike', `the pike was landed (accuracy ${d.card?.accuracy}%)`);
   check(d.towed > 250, `the fish dragged the boat (${Math.round(d.towed)} units)`);
+  check(Math.abs(d.net.x - 240) <= 2 && d.net.y > 200 && d.net.y < 232, `the boat sits at the bottom middle of the fight screen (${d.net.x}, ${d.net.y})`);
   check(d.boat.inLake, 'and the boat is still on the water');
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
   await p.close();

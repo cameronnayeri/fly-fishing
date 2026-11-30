@@ -34,15 +34,18 @@ const C = {
   hat: '#2f3a2f',
   rod: '#2a2a2a',
   fly: '#f0823a',
+  spray: '#e4f1f5',
 };
+const WATER = new THREE.Color(C.water);
+const GLINT_TILE = 1500; // world units: the patch of water detail that repeats around the boat
 
 const lambert = (color: string): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color, flatShading: true });
 const flat = (color: string): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color });
 
 export class LakeWorld {
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(55, W / H, 4, 9000);
-  private probe = new THREE.PerspectiveCamera(55, W / H, 4, 9000);
+  readonly camera = new THREE.PerspectiveCamera(55, W / H, 4, 16000);
+  private probe = new THREE.PerspectiveCamera(55, W / H, 4, 16000);
   readonly boat = new THREE.Group();
   readonly angler = new THREE.Group(); // turns to face the cast
   readonly rod = new THREE.Group(); // tilts with each stroke
@@ -50,6 +53,10 @@ export class LakeWorld {
   readonly water: THREE.Mesh;
   private glints: THREE.InstancedMesh;
   private glintAt: { x: number; y: number; a: number }[] = [];
+  private drops: { m: THREE.Mesh; v: THREE.Vector3; live: boolean }[] = [];
+  private rings: { m: THREE.Mesh; r0: number; r1: number; age: number; dur: number; live: boolean }[] = [];
+  private nextDrop = 0;
+  private nextRing = 0;
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private v = new THREE.Vector3();
@@ -71,7 +78,7 @@ export class LakeWorld {
     const sand = new THREE.Mesh(down(new THREE.RingGeometry(LAKE_R - 8, LAKE_R + 14, 64)), flat(C.sand));
     sand.position.y = 0.4;
     s.add(sand);
-    const land = new THREE.Mesh(down(new THREE.RingGeometry(LAKE_R + 12, LAKE_R + 5000, 64)), flat(C.land));
+    const land = new THREE.Mesh(down(new THREE.RingGeometry(LAKE_R + 12, LAKE_R + 9000, 64)), flat(C.land));
     land.position.y = 0.6;
     s.add(land);
 
@@ -79,9 +86,9 @@ export class LakeWorld {
     let seed = 20261130;
     const r = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 320; i++) {
       const a = r() * Math.PI * 2;
-      const d = LAKE_R + 50 + r() * r() * 900;
+      const d = LAKE_R + 50 + r() * r() * 1100;
       const h = 70 + r() * 80;
       const tree = new THREE.Mesh(new THREE.ConeGeometry(20 + r() * 22, h, 6), lambert(C.tree[i % 3]));
       tree.position.set(Math.cos(a) * d, h / 2, Math.sin(a) * d);
@@ -96,9 +103,11 @@ export class LakeWorld {
         const beach = new THREE.Mesh(down(new THREE.CircleGeometry(k.r + 5, 14)), flat(C.sand));
         beach.position.set(k.x, 0.5, k.y);
         s.add(beach);
-        const tree = new THREE.Mesh(new THREE.ConeGeometry(26, 110, 6), lambert(C.tree[0]));
-        tree.position.set(k.x + 8, 60, k.y - 6);
-        s.add(tree);
+        for (const [dx, dz, hh] of [[8, -6, 120], [-34, 20, 90], [30, 34, 80]]) {
+          const tree = new THREE.Mesh(new THREE.ConeGeometry(26, hh, 6), lambert(C.tree[0]));
+          tree.position.set(k.x + dx, hh / 2 + 5, k.y + dz);
+          s.add(tree);
+        }
       } else {
         const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(k.r * 1.12).scale(1, 0.75, 1), lambert(C.rock));
         rock.position.set(k.x, k.r * 0.2, k.y);
@@ -133,14 +142,31 @@ export class LakeWorld {
     // stretch on the beat.
     const N = 520;
     this.glints = new THREE.InstancedMesh(down(new THREE.PlaneGeometry(1, 1)), flat(C.glint), N);
-    for (let i = 0; i < N; i++) {
-      const a = r() * Math.PI * 2;
-      const d = Math.sqrt(r()) * (LAKE_R - 12);
-      this.glintAt.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, a: r() });
-    }
+    // They are laid out on one tile that repeats around the boat, so there is water
+    // detail wherever you go without drawing the whole lake's worth.
+    for (let i = 0; i < N; i++) this.glintAt.push({ x: (r() - 0.5) * GLINT_TILE, y: (r() - 0.5) * GLINT_TILE, a: r() });
     this.glints.position.y = 0.2;
+    this.glints.frustumCulled = false;
     s.add(this.glints);
-    this.pulseWater(0);
+    this.pulseWater(0, { x: 0, y: 0 });
+
+    // Splashes: a pool of droplets that fly and fall, and rings that spread on the water.
+    const dropGeo = new THREE.BoxGeometry(2.6, 2.6, 2.6);
+    const dropMat = flat(C.spray);
+    for (let i = 0; i < 260; i++) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      m.visible = false;
+      s.add(m);
+      this.drops.push({ m, v: new THREE.Vector3(), live: false });
+    }
+    const ringGeo = down(new THREE.RingGeometry(0.8, 1, 18));
+    for (let i = 0; i < 48; i++) {
+      const m = new THREE.Mesh(ringGeo, flat(C.spray));
+      m.visible = false;
+      m.position.y = 0.35;
+      s.add(m);
+      this.rings.push({ m, r0: 1, r1: 1, age: 0, dur: 1, live: false });
+    }
 
     // The boat: hull, bow, deck, bench, motor.
     const hull = new THREE.Mesh(new THREE.BoxGeometry(40, 7, 17), lambert(C.hull));
@@ -184,12 +210,14 @@ export class LakeWorld {
     s.add(this.fly);
   }
 
-  /** `k` is 0..1+: how hard the water is surging this instant. */
-  pulseWater(k: number): void {
+  /** `k` is 0..1+: how hard the water is surging this instant. `around` is where the boat is. */
+  pulseWater(k: number, around: P): void {
     const len = 7 + 12 * k;
     this.glintAt.forEach((g, i) => {
       this.sc.set(len * (0.6 + g.a * 0.8), 1, 1.5);
-      this.v.set(g.x, 0, g.y);
+      const gx = g.x + Math.round((around.x - g.x) / GLINT_TILE) * GLINT_TILE;
+      const gy = g.y + Math.round((around.y - g.y) / GLINT_TILE) * GLINT_TILE;
+      this.v.set(gx, 0, gy);
       this.m4.compose(this.v, this.q, this.sc);
       this.glints.setMatrixAt(i, this.m4);
     });
@@ -208,14 +236,81 @@ export class LakeWorld {
     this.apply(this.camera, rig);
   }
 
-  /** Where a world point lands on the 480x270 screen. `ok` is false if it is behind the camera. */
-  project(p: P, height = 0, rig?: Rig): { x: number; y: number; ok: boolean } {
+  /**
+   * Droplets thrown up from a point on the water. `speed` is how fast they scatter
+   * sideways, `up` how high they are thrown, `dir` an optional push for all of them.
+   */
+  spray(p: P, n: number, speed: number, up: number, dir?: P, height = 1): void {
+    for (let i = 0; i < n; i++) {
+      const d = this.drops[this.nextDrop];
+      this.nextDrop = (this.nextDrop + 1) % this.drops.length;
+      const a = Math.random() * Math.PI * 2;
+      const sp = speed * (0.3 + Math.random() * 0.7);
+      d.m.position.set(p.x + Math.cos(a) * 2, height, p.y + Math.sin(a) * 2);
+      d.v.set(Math.cos(a) * sp + (dir?.x ?? 0), up * (0.45 + Math.random() * 0.55), Math.sin(a) * sp + (dir?.y ?? 0));
+      d.m.visible = true;
+      d.live = true;
+    }
+  }
+
+  /** A ring spreading on the water from r0 to r1. */
+  ripple(p: P, r0: number, r1: number, dur: number): void {
+    const g = this.rings[this.nextRing];
+    this.nextRing = (this.nextRing + 1) % this.rings.length;
+    g.m.position.set(p.x, 0.35, p.y);
+    g.r0 = r0;
+    g.r1 = r1;
+    g.age = 0;
+    g.dur = dur;
+    g.live = true;
+    g.m.visible = true;
+    g.m.scale.setScalar(r0);
+  }
+
+  /** A splash: a ring and a burst of droplets. `size` 1 is a fish-sized splash. */
+  splash(p: P, size = 1): void {
+    this.ripple(p, 3 * size, 22 * size, 0.45 + 0.1 * size);
+    if (size > 1.2) this.ripple(p, 2 * size, 34 * size, 0.7 + 0.1 * size);
+    this.spray(p, Math.round(7 * size + 3), 30 + 22 * size, 70 + 45 * size);
+  }
+
+  /** Moves the droplets and rings along. */
+  updateSplashes(dt: number): void {
+    for (const d of this.drops) {
+      if (!d.live) continue;
+      d.v.y -= 330 * dt;
+      d.m.position.addScaledVector(d.v, dt);
+      if (d.m.position.y < 0) {
+        d.live = false;
+        d.m.visible = false;
+      }
+    }
+    for (const g of this.rings) {
+      if (!g.live) continue;
+      g.age += dt;
+      const k = g.age / g.dur;
+      if (k >= 1) {
+        g.live = false;
+        g.m.visible = false;
+        continue;
+      }
+      g.m.scale.setScalar(g.r0 + (g.r1 - g.r0) * (1 - (1 - k) * (1 - k)));
+      // No see-through colors in this build: a ring dies away by blending into the water.
+      (g.m.material as THREE.MeshBasicMaterial).color.set(C.spray).lerp(WATER, k * k);
+    }
+  }
+
+  /**
+   * Where a world point lands on the 480x270 screen. `ok` is false if it is behind the
+   * camera; `depth` is how far in front of the camera it is.
+   */
+  project(p: P, height = 0, rig?: Rig): { x: number; y: number; ok: boolean; depth: number } {
     const cam = rig ? this.probe : this.camera;
     if (rig) this.apply(this.probe, rig);
     this.v.set(p.x, height, p.y).applyMatrix4(cam.matrixWorldInverse);
-    const behind = this.v.z > -cam.near;
+    const depth = -this.v.z;
     this.v.applyMatrix4(cam.projectionMatrix);
-    return { x: (this.v.x * 0.5 + 0.5) * W, y: (-this.v.y * 0.5 + 0.5) * H, ok: !behind };
+    return { x: (this.v.x * 0.5 + 0.5) * W, y: (-this.v.y * 0.5 + 0.5) * H, ok: depth > cam.near, depth };
   }
 
   /** The point on the water under a screen position, or null if that is sky. */

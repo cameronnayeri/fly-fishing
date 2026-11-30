@@ -21,6 +21,7 @@ import { save } from '../core/save';
 import { scenes, type Params, type Scene } from '../core/scenes';
 import { H, W } from '../core/screen';
 import { BOAT_CLEAR, FIELD, inLake, NET, ROCKS, SPOTS, START } from '../data/lake';
+import { noteStart } from '../fight/patterns';
 import { POND, POND_ORDER, TRICKS, type PondSpecies } from '../data/pond';
 import { Fight } from '../fight/fight';
 import { drawFight } from '../fight/fight-view';
@@ -28,7 +29,7 @@ import { generatePattern } from '../fight/patterns';
 import { CastPhrase, type StrokeResult } from '../river/cast';
 import { onStrip, spook } from '../river/fish';
 import { beatPulse } from '../river/flow';
-import { driveBoat, forward, makeBoat, towBoat, tug, type Boat } from './boat';
+import { driveBoat, forward, makeBoat, towBoat, tug, tugDir, type Boat } from './boat';
 import { buildCreature, buildShadow, type Creature } from './creature';
 import { makePondFish, stepPondFish, type PondFish } from './pondfish';
 import { persistPond, pond, tally } from './pond-save';
@@ -75,6 +76,7 @@ export class LakeScene implements Scene {
   name = 'pond';
   controls = [
     'W / S  throttle and reverse',
+    'SHIFT  boost (while the tank lasts)',
     'A / D  steer',
     'Mouse  aim at the water',
     'CLICK on the beat  cast (back, forward, ...)',
@@ -96,7 +98,7 @@ export class LakeScene implements Scene {
   private mode: Mode = 'drive';
   private beatNow = 0;
   private lastHalf = -1;
-  private lastBeatInt = -1;
+  private lastQuarter = -1;
 
   // camera
   private camYaw = START.heading;
@@ -137,6 +139,13 @@ export class LakeScene implements Scene {
   private towed = 0; // how far the boat has been dragged in this fight
   private fling: { from: THREE.Vector3; at: number; dur: number } | null = null;
   private trophy: Creature | null = null;
+  private tossed: { model: Creature; at: number; from: THREE.Vector3; to: P; size: number } | null = null;
+  private net: P = { ...NET }; // where the boat is on the fight screen
+  private tugged = new Set<number>();
+  private splashed = new Set<number>();
+  private wakeT = 0;
+  private castView = 0; // 0..1: the camera easing back while you cast
+  private boostView = 0; // 0..1: the view widening while you boost
   private card: { at: number; landed: boolean; sp: PondSpecies; cm: number; accuracy: number; combo: number; fresh: boolean; quick: boolean } | null = null;
 
   private hint = '';
@@ -293,6 +302,9 @@ export class LakeScene implements Scene {
       this.lastHalf = half;
       if (this.mode === 'drive' && this.throttle() !== 0) sfx.putt();
     }
+    // Boosting, it doubles up to sixteenths.
+    if (this.mode === 'drive' && this.boat.boosting && Math.floor(this.beatNow * 4) % 2 === 1 && Math.floor(this.beatNow * 4) !== this.lastQuarter) sfx.putt();
+    this.lastQuarter = Math.floor(this.beatNow * 4);
     void spb;
     this.updateCamera(dt);
     this.syncWorld(t, dt);
@@ -326,12 +338,15 @@ export class LakeScene implements Scene {
   private updateDrive(presses: Press[], t: number, dt: number): void {
     const steer = (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) - (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
     const surge = beatPulse(this.beatNow, B.surge);
-    if (driveBoat(this.boat, this.throttle(), steer, dt, surge)) {
+    const was = this.boat.boosting;
+    if (driveBoat(this.boat, this.throttle(), steer, dt, surge, 0, input.isDown('ShiftLeft', 'ShiftRight'))) {
       sfx.stamp();
       fx.shake(2, 0.2);
       const s = this.world.project(this.boat.pos, 30);
       fx.word(s.x, s.y, 'BONK', COLORS.accent, { dur: 0.5 });
+      this.world.splash(this.boat.pos, 1.6);
     }
+    this.wake(dt, was);
     for (const p of presses) {
       if (p.key !== 'Mouse0') continue;
       if (Math.abs(this.boat.speed) > B.castSpeed) {
@@ -345,6 +360,31 @@ export class LakeScene implements Scene {
         this.onStroke(this.cast.press(p.time, this.castDist()), t);
       }
       break;
+    }
+  }
+
+  /** Water thrown about by the boat under power: a wake, bow spray, and a rooster tail on the boost. */
+  private wake(dt: number, wasBoosting: boolean): void {
+    const b = this.boat;
+    const f = forward(b);
+    const side = { x: -f.y, y: f.x };
+    const stern = { x: b.pos.x - f.x * 24, y: b.pos.y - f.y * 24 };
+    const bow = { x: b.pos.x + f.x * 24, y: b.pos.y + f.y * 24 };
+    const sp = Math.abs(b.speed);
+    if (b.boosting) {
+      if (!wasBoosting) {
+        sfx.boost();
+        fx.shake(2, 0.2);
+        this.world.splash(stern, 2.6);
+      }
+      this.world.spray(stern, 4, 30, 170, { x: -f.x * 110, y: -f.y * 110 }, 3);
+      for (const k of [-1, 1]) this.world.spray({ x: bow.x + side.x * k * 7, y: bow.y + side.y * k * 7 }, 1, 12, 80, { x: side.x * k * 80 - f.x * 30, y: side.y * k * 80 - f.y * 30 }, 2);
+    }
+    this.wakeT -= dt;
+    if (sp > 22 && this.wakeT <= 0) {
+      this.wakeT = b.boosting ? 0.05 : 0.1;
+      this.world.ripple(stern, 5, 12 + sp * 0.13, 0.7);
+      if (sp > 70) for (const k of [-1, 1]) this.world.spray({ x: bow.x + side.x * k * 6, y: bow.y + side.y * k * 6 }, 1, 8, 34 + sp * 0.15, { x: side.x * k * 40, y: side.y * k * 40 }, 1.5);
     }
   }
 
@@ -378,6 +418,7 @@ export class LakeScene implements Scene {
       const hs = this.world.project(heap);
       sfx.tangle();
       sfx.slap();
+      this.world.splash(heap, 1.4);
       fx.shake(2, 0.3);
       fx.ring(hs.x, hs.y, 4, 26, 0.5, COLORS.miss);
       fx.burst(hs.x, hs.y, 14, COLORS.text, { speed: 45, up: 20, g: 120 });
@@ -445,6 +486,7 @@ export class LakeScene implements Scene {
     const soft = sh.j === 'perfect';
     const s = this.world.project(p);
     sfx.plop(soft);
+    this.world.splash(p, soft ? 0.5 : 0.9);
     fx.ring(s.x, s.y, 1, soft ? 7 : 11, 0.4, COLORS.ring);
     fx.burst(s.x, s.y, soft ? 4 : 9, COLORS.text, { speed: 26, up: 22, g: 110, life: 0.35 });
     this.spookNear(p, soft ? C.landSpookPerfect : C.landSpookGood, t);
@@ -456,6 +498,7 @@ export class LakeScene implements Scene {
     for (const f of this.fishes) {
       if (dist(f.pos, p) > radius) continue;
       spook(f, p, t);
+      this.world.splash(f.pos, 0.7);
       sfx.flee();
     }
   }
@@ -508,6 +551,8 @@ export class LakeScene implements Scene {
     const fly = this.flyPos!;
     const s = this.world.project(fly);
     sfx.strip(j === 'perfect' ? 1 : j === 'good' ? 0.5 : 0, this.stripCount);
+    this.world.ripple(fly, 2, j === 'miss' ? 7 : 12, 0.4);
+    this.world.spray(fly, 2, 14, 30);
     fx.ring(s.x, s.y, 1, 5, 0.25, j === 'miss' ? COLORS.dim : COLORS.ring);
     let watched = false;
     for (const f of this.fishes) {
@@ -555,6 +600,7 @@ export class LakeScene implements Scene {
       const j = judge(err, GRADE);
       if (j === 'miss') return this.missHook(f, t, err < 0 ? 'Too early' : 'Too late');
       sfx.hooked();
+      this.world.splash(fly, 1.8);
       fx.shake(3, 0.2);
       fx.ring(s.x, s.y, 4, 30, 0.4, COLORS.accent);
       fx.burst(s.x, s.y, 16, COLORS.text, { speed: 70, up: 40, g: 160, life: 0.45 });
@@ -609,6 +655,7 @@ export class LakeScene implements Scene {
       }
       sfx.hit(j === 'perfect', q.hits);
       sfx.reel(3);
+      this.world.splash(h.pos, 1.3);
       this.rodKick = 1.4;
       fx.shake(2, 0.12);
       fx.burst(s.x, s.y, 12, COLORS.text, { speed: 60, up: 45, g: 170, life: 0.4 });
@@ -653,9 +700,13 @@ export class LakeScene implements Scene {
   private fightRig(focus: P, pump = 0): Rig {
     const fx_ = Math.cos(this.fightYaw);
     const fy = Math.sin(this.fightYaw);
+    // It looks at the water ahead of the boat, which leaves the boat at the bottom
+    // middle of the screen and the rest of the screen to the fish.
+    const lx = focus.x + fx_ * K.fightAhead;
+    const ly = focus.y + fy * K.fightAhead;
     return {
-      pos: new THREE.Vector3(focus.x - fx_ * K.fightBack, K.fightHeight, focus.y - fy * K.fightBack),
-      look: new THREE.Vector3(focus.x, 0, focus.y),
+      pos: new THREE.Vector3(lx - fx_ * K.fightBack, K.fightHeight, ly - fy * K.fightBack),
+      look: new THREE.Vector3(lx, 0, ly),
       fov: K.fightFov * (1 - pump),
     };
   }
@@ -664,10 +715,13 @@ export class LakeScene implements Scene {
     const fx_ = Math.cos(this.camYaw);
     const fy = Math.sin(this.camYaw);
     const b = this.boat.pos;
+    // While casting it backs off and rises, so the back cast behind the rod is in view.
+    const cv = smooth(this.castView);
+    const back = K.back + K.castBack * cv;
     return {
-      pos: new THREE.Vector3(b.x - fx_ * K.back, K.up, b.y - fy * K.back),
+      pos: new THREE.Vector3(b.x - fx_ * back, K.up + K.castUp * cv, b.y - fy * back),
       look: new THREE.Vector3(b.x + fx_ * K.ahead, 0, b.y + fy * K.ahead),
-      fov: K.fov,
+      fov: K.fov + K.boostFov * smooth(this.boostView),
     };
   }
 
@@ -693,11 +747,16 @@ export class LakeScene implements Scene {
     const startBeat = hookBeat !== undefined ? hookBeat + delay : nextBeatOnGrid(music.timing, t, (delay * 60) / music.timing.bpm, 1, save.offset);
     const pickup = (4 - (((startBeat % 4) + 4) % 4)) % 4;
     // Where the hooked fish will be on the overhead screen, kept on the field and off the boat.
-    const s = this.world.project(at, 0, this.fightRig(this.boat.pos));
-    let start: P = { x: clamp(s.x, 40, W - 40), y: clamp(s.y, 42, H - 50) };
+    const rig = this.fightRig(this.boat.pos);
+    const bs = this.world.project(this.boat.pos, 0, rig);
+    this.net = { x: Math.round(bs.x), y: Math.round(bs.y) };
+    const NET = this.net;
+    const s = this.world.project(at, 0, rig);
+    // On screen the fish always starts level with the boat or above it, never below.
+    let start: P = { x: clamp(s.x, 40, W - 40), y: clamp(s.y, 42, NET.y - 4) };
     if (dist(start, NET) < BOAT_CLEAR + 16) {
       const u = dist(start, NET) < 1 ? { x: 0, y: -1 } : unit(NET, start);
-      start = { x: NET.x + u.x * (BOAT_CLEAR + 16), y: NET.y + u.y * (BOAT_CLEAR + 16) };
+      start = { x: NET.x + u.x * (BOAT_CLEAR + 16), y: Math.min(NET.y - 4, NET.y + u.y * (BOAT_CLEAR + 16)) };
     }
     const notes = generatePattern({
       species: h.sp.key,
@@ -714,6 +773,8 @@ export class LakeScene implements Scene {
     this.fight = new Fight(notes, music.timing, startBeat, GRADE, save.offset, start);
     this.boat.vel = { x: forward(this.boat).x * this.boat.speed, y: forward(this.boat).y * this.boat.speed };
     this.jumped.clear();
+    this.tugged.clear();
+    this.splashed.clear();
     this.comboTier = 0;
     this.towed = 0;
     this.hitAt = -9;
@@ -721,12 +782,24 @@ export class LakeScene implements Scene {
     this.flyPos = null;
     this.quick = null;
     this.mode = 'fight';
-    this.lastBeatInt = Math.floor(this.beatNow);
     // The first lunge.
     tug(this.boat, at, TOW.jump * 0.6);
+    this.world.splash(at, 2.2);
     this.big(h.sp.kind === 'monster' ? 'SOMETHING BIG' : 'FISH ON', t);
     sfx.hooked();
     fx.shake(3, 0.3);
+  }
+
+  /** A tug in the direction from one place on the fight screen to another. */
+  private tugAlong(from: P, to: P, amount: number): void {
+    const a = this.world.unproject(from.x, from.y);
+    const b = this.world.unproject(to.x, to.y);
+    if (!a || !b || dist(a, b) < 0.01) return;
+    tugDir(this.boat, { x: b.x - a.x, y: b.y - a.y }, amount);
+    // The bow digs in the way it was yanked.
+    const u = unit(a, b);
+    const bow = { x: this.boat.pos.x + u.x * 22, y: this.boat.pos.y + u.y * 22 };
+    this.world.splash(bow, 0.5 + amount / 180);
   }
 
   private big(s: string, t: number): void {
@@ -741,18 +814,22 @@ export class LakeScene implements Scene {
     for (const p of presses) if (HIT_KEYS.includes(p.key)) fight.press(p.time, { x: p.x ?? input.x, y: p.y ?? input.y });
     fight.tick(t, cur, input.isDown(...HIT_KEYS));
 
-    // The fish tugs on every beat of the music, and the boat goes with it.
-    const bi = Math.floor(this.beatNow);
-    if (bi !== this.lastBeatInt) {
-      this.lastBeatInt = bi;
-      if (fight.state === 'running') {
-        tug(this.boat, h.pos, TOW.tug);
-        const stern = this.world.project({ x: this.boat.pos.x - forward(this.boat).x * 22, y: this.boat.pos.y - forward(this.boat).y * 22 });
-        fx.burst(stern.x, stern.y, 5, '#cfe3ea', { speed: 24, life: 0.4 });
-      }
-    }
-    // Jumps are tricks.
+    // The fish drags the boat on each note, not all the time, and it drags it the way it
+    // is about to go: toward the next note, or along the track for a hold.
     const b = fight.beat(t);
+    fight.notes.forEach((n, i) => {
+      if (this.tugged.has(i) || b < n.beat) return;
+      this.tugged.add(i);
+      if (n.kind === 'tap' && n.net) return; // that one is yours
+      const here = noteStart(n);
+      const next = fight.notes[i + 1];
+      const there = n.kind === 'run' ? n.path[n.path.length - 1] : next ? noteStart(next) : here;
+      const amount = n.kind === 'jump' ? TOW.jump : TOW.tug;
+      // Nowhere new to go (a shake on the spot): it pulls straight away from the boat.
+      if (dist(here, there) < 6) this.tugAlong(this.net, here, amount);
+      else this.tugAlong(here, there, amount);
+    });
+    // Jumps are tricks.
     fight.notes.forEach((n, i) => {
       if (n.kind !== 'jump' || this.jumped.has(i) || b < n.beat) return;
       this.jumped.add(i);
@@ -763,8 +840,16 @@ export class LakeScene implements Scene {
       fx.ring(s.x, s.y, 4, 34, 0.5, COLORS.text);
       fx.burst(s.x, s.y, 22, COLORS.text, { speed: 80, up: 60, g: 200, life: 0.6 });
       sfx.splash();
-      tug(this.boat, h.pos, TOW.jump);
+      this.world.splash(h.pos, 2.4);
       fx.shake(3, 0.25);
+    });
+    // And it comes back down.
+    fight.notes.forEach((n, i) => {
+      if (n.kind !== 'jump' || this.splashed.has(i) || b < n.beat + 0.8) return;
+      this.splashed.add(i);
+      this.world.splash(h.pos, 2.8);
+      sfx.splash();
+      fx.shake(2, 0.15);
     });
 
     for (const e of fight.drainEvents()) {
@@ -775,7 +860,7 @@ export class LakeScene implements Scene {
           sfx.reel(perfect ? 3 : 2);
           this.hitAt = t;
           this.rodKick = 1;
-          tug(this.boat, h.pos, TOW.hit);
+          this.world.splash(h.pos, perfect ? 1.2 : 0.8);
           fx.ring(e.at.x, e.at.y, 6, perfect ? 26 : 18, 0.3, JCOLOR[e.judgement!]);
           fx.burst(e.at.x, e.at.y, perfect ? 14 : 8, perfect ? COLORS.perfect : COLORS.text, { speed: 70, up: 30, g: 150, life: 0.4 });
           fx.word(e.at.x, e.at.y - 20, e.judgement!, JCOLOR[e.judgement!], { dur: 0.35 });
@@ -791,12 +876,16 @@ export class LakeScene implements Scene {
           sfx.miss();
           this.missAt = t;
           tug(this.boat, h.pos, TOW.miss);
+          this.world.splash(h.pos, 1.5);
           fx.shake(3, 0.2);
           fx.word(e.at.x, e.at.y - 18, 'miss', COLORS.miss);
           break;
         case 'tick':
           sfx.tick(fight.combo);
           this.hitAt = t;
+          // Along a hold it keeps towing, a little, the way the track runs.
+          this.tugAlong(fight.fishAt(t), fight.fishAt(t + 0.06), TOW.run);
+          this.world.spray(h.pos, 3, 26, 50);
           fx.burst(e.at.x, e.at.y, 3, COLORS.run, { speed: 30, life: 0.25, up: 10 });
           break;
         case 'tickMiss':
@@ -839,6 +928,7 @@ export class LakeScene implements Scene {
     if (towBoat(this.boat, h.pos, dt)) {
       const s = this.world.project(this.boat.pos, 20);
       sfx.stamp();
+      this.world.splash(this.boat.pos, 2);
       fx.shake(4, 0.25);
       fx.word(s.x, s.y - 20, 'BONK', COLORS.accent, { big: true, dur: 0.5 });
     }
@@ -860,6 +950,7 @@ export class LakeScene implements Scene {
     this.fight = quick ? null : this.fight;
     this.mode = 'fling';
     sfx.splash();
+    this.world.splash(h.pos, quick ? 1.6 : 3);
     sfx.landed(15 / music.timing.bpm);
     const s = this.world.project(h.pos);
     fx.burst(s.x, s.y, 26, COLORS.text, { speed: 90, up: 70, g: 200, life: 0.6 });
@@ -894,6 +985,13 @@ export class LakeScene implements Scene {
   }
 
   private closeCard(t: number): void {
+    // The catch goes back over the side. It was only ever visiting.
+    if (this.trophy) {
+      const f = forward(this.boat);
+      const g = this.trophy.group;
+      this.tossed = { model: this.trophy, at: t, from: g.position.clone(), to: { x: this.boat.pos.x - f.y * 85, y: this.boat.pos.y + f.x * 85 }, size: clamp((g.scale.x * 30) / 45, 0.9, 3) };
+      this.trophy = null;
+    }
     this.card = null;
     this.overTarget = 0;
     this.toDrive();
@@ -910,6 +1008,8 @@ export class LakeScene implements Scene {
     if (this.hooked) this.world.scene.remove(this.hooked.model.group);
     this.hooked = null;
     this.dropTrophy();
+    if (this.tossed) this.world.scene.remove(this.tossed.model.group);
+    this.tossed = null;
     this.fight = null;
     this.quick = null;
     this.fling = null;
@@ -939,6 +1039,9 @@ export class LakeScene implements Scene {
     const rate = dt / ((K.swoopBeats * 60) / music.timing.bpm);
     this.over = clamp(this.over + clamp(this.overTarget - this.over, -rate, rate), 0, 1);
     this.focus = lerpP(this.focus, this.boat.pos, Math.min(1, K.follow * dt));
+    const casting = this.mode === 'cast' || this.mode === 'shoot';
+    this.castView = clamp(this.castView + (casting ? 1 : -1) * 3 * dt, 0, 1);
+    this.boostView = clamp(this.boostView + (this.boat.boosting && this.mode === 'drive' ? 1 : -1) * 3.5 * dt, 0, 1);
     const s = smooth(this.over);
     // The picture punches in on every beat of a fight.
     const phase = this.beatNow - Math.floor(this.beatNow);
@@ -953,7 +1056,7 @@ export class LakeScene implements Scene {
     const w = this.world;
     const phase = this.beatNow - Math.floor(this.beatNow);
     const beatKick = Math.exp(-phase / 0.2);
-    w.pulseWater(beatKick);
+    w.pulseWater(beatKick, this.boat.pos);
 
     // Boat: bobs on the beat, leans into turns and tugs.
     const bg = w.boat;
@@ -961,7 +1064,8 @@ export class LakeScene implements Scene {
     bg.rotation.set(0, -this.boat.heading, 0);
     const lean = this.mode === 'fight' ? clamp((this.boat.vel.x * -Math.sin(this.boat.heading) + this.boat.vel.y * Math.cos(this.boat.heading)) / 300, -0.3, 0.3) : 0;
     bg.rotateX(lean + (this.mode === 'drive' ? clamp(this.boat.speed / 900, -0.1, 0.14) * 0 : 0));
-    bg.rotateZ(this.mode === 'drive' ? clamp(this.boat.speed / 700, -0.05, 0.16) : 0);
+    // The bow comes up with speed, and well up on the boost.
+    bg.rotateZ(this.mode === 'drive' ? clamp(this.boat.speed / 650, -0.05, 0.4) : 0);
 
     // Angler faces what they are doing; the rod follows the stroke.
     let faceWorld = this.boat.heading;
@@ -1054,6 +1158,20 @@ export class LakeScene implements Scene {
       g.rotation.set(0, -this.boat.heading + Math.PI / 2, 0);
       this.trophy.tail.rotation.y = Math.sin(t * 9) * 0.5;
     }
+    if (this.tossed) {
+      const ts = this.tossed;
+      const k = clamp((t - ts.at) / 0.55, 0, 1);
+      const g = ts.model.group;
+      g.position.set(ts.from.x + (ts.to.x - ts.from.x) * k, ts.from.y * (1 - k) + Math.sin(k * Math.PI) * 60, ts.from.z + (ts.to.y - ts.from.z) * k);
+      g.rotateZ(dt * 14);
+      if (k >= 1) {
+        this.world.splash(ts.to, ts.size);
+        sfx.plop(false);
+        w.scene.remove(g);
+        this.tossed = null;
+      }
+    }
+    w.updateSplashes(dt);
   }
 
   // ------------------------------------------------------------------ drawing
@@ -1061,12 +1179,15 @@ export class LakeScene implements Scene {
   /** A curve of 3D points drawn as a 1 px line on the screen. */
   private line3(c: Ctx, a: THREE.Vector3, ctrl: THREE.Vector3, b: THREE.Vector3, color: string): void {
     let prev: { x: number; y: number; ok: boolean } | null = null;
+    // Anything about to pass the camera is left out; it would smear across the screen.
+    const NEAR = 28;
     for (let i = 0; i <= 14; i++) {
       const k = i / 14;
       const x = (1 - k) * (1 - k) * a.x + 2 * (1 - k) * k * ctrl.x + k * k * b.x;
       const y = (1 - k) * (1 - k) * a.y + 2 * (1 - k) * k * ctrl.y + k * k * b.y;
       const z = (1 - k) * (1 - k) * a.z + 2 * (1 - k) * k * ctrl.z + k * k * b.z;
-      const s = this.world.project({ x, y: z }, y);
+      const pr = this.world.project({ x, y: z }, y);
+      const s = { x: pr.x, y: pr.y, ok: pr.depth > NEAR };
       if (prev && prev.ok && s.ok) line(c, prev.x, prev.y, s.x, s.y, color);
       prev = s;
     }
@@ -1076,8 +1197,7 @@ export class LakeScene implements Scene {
     const tip = this.world.rodTip();
     const spb = 60 / music.timing.bpm;
     const d = { x: Math.cos(this.aimYaw), y: Math.sin(this.aimYaw) };
-    // The stroke leans out to the right, the way a real cast is canted off the shoulder,
-    // so from behind you can see the loop travel instead of a line coming straight at you.
+    // The stroke leans out a little to the right, the way a real cast is canted off the shoulder.
     const side = { x: -d.y, y: d.x };
     const up = Math.cos(K.castLean);
     const out = Math.sin(K.castLean);
@@ -1088,9 +1208,9 @@ export class LakeScene implements Scene {
         tip.z + len * (Math.cos(ang) * d.y + Math.sin(ang) * out * side.y),
       );
     const FWD = 0.2; // the line laid out ahead, a little above level
-    // Behind, and well up: the back cast goes over the angler's head toward the top of
-    // the screen instead of straight into the camera.
-    const BACK = Math.PI - 0.95;
+    // All the way back behind the rod, nearly level: from behind the angler that is a
+    // line whipping down the screen past you, then forward again.
+    const BACK = Math.PI - 0.2;
     const hot = t - this.hitAt < 0.08;
     const color = hot ? COLORS.perfect : COLORS.line;
     if (this.mode === 'cast' && this.stroke) {
@@ -1099,10 +1219,11 @@ export class LakeScene implements Scene {
       const k = clamp((t - this.stroke.at) / (spb * C.loopTime), 0, 1);
       const e = 1 - Math.pow(1 - k, 3);
       const [from, to] = this.stroke.dir === 'back' ? [FWD, BACK] : [BACK, FWD];
-      // Drawn shorter than it really is, or the back cast would end up behind the camera.
-      const len = 60 + this.cast.line * 0.35;
-      const end = at(from + (to - from) * e, len);
-      const mid = at(from + (to - from) * Math.min(1, e * 1.25), len * 0.55);
+      const len = this.cast.line * 0.9;
+      // The middle of the line gets there first and the end cracks over after it: the whip.
+      const lag = Math.max(0, e * 1.6 - 0.6);
+      const end = at(from + (to - from) * lag, len);
+      const mid = at(from + (to - from) * e, len * 0.5);
       this.line3(c, tip, mid, end, this.stroke.j === 'miss' ? COLORS.dim : color);
       if (k >= 1 && t - this.stroke.at < spb * C.loopTime + 0.07) {
         const s = this.world.project({ x: end.x, y: end.z }, end.y);
@@ -1111,7 +1232,7 @@ export class LakeScene implements Scene {
     } else if (this.mode === 'shoot' && this.shoot) {
       const k = clamp((t - this.shoot.at) / (this.shoot.landAt - this.shoot.at), 0, 1);
       const e = 1 - Math.pow(1 - k, 2);
-      const start = at(FWD, 60 + this.cast.line * 0.35);
+      const start = at(FWD, this.cast.line * 0.6);
       const land = new THREE.Vector3(this.shoot.landing.x, 0, this.shoot.landing.y);
       const end = start.clone().lerp(land, e);
       const mid = tip.clone().lerp(end, 0.5);
@@ -1255,6 +1376,13 @@ export class LakeScene implements Scene {
     if (this.mode !== 'fight' && this.mode !== 'card') {
       const seen = Object.keys(tally(pond.catches)).length;
       text(c, `LOG ${seen} / ${POND_ORDER.length}`, 6, 6, COLORS.text);
+      if (this.mode === 'drive') {
+        // The boost tank.
+        const full = this.boat.fuel;
+        text(c, 'BOOST', 6, H - 10, this.boat.spent ? COLORS.dim : COLORS.text);
+        rect(c, 36, H - 9, 42, 5, '#15161a');
+        rect(c, 37, H - 8, Math.round(40 * full), 3, this.boat.spent ? COLORS.miss : this.boat.boosting ? COLORS.perfect : COLORS.accent);
+      }
     }
     let prompt = '';
     if (t < this.hintUntil) prompt = this.hint;
@@ -1347,8 +1475,9 @@ export class LakeScene implements Scene {
       });
       return;
     }
-    if (this.botMode === 'drive') {
+    if (this.botMode === 'drive' || this.botMode === 'boost') {
       if (!input.isDown('KeyW')) input.press('KeyW', t);
+      if (this.botMode === 'boost' && !input.isDown('ShiftLeft')) input.press('ShiftLeft', t);
       return;
     }
     if (this.botMode !== 'loop') return;
@@ -1384,7 +1513,9 @@ export class LakeScene implements Scene {
     return {
       mode: this.mode,
       view: this.over,
-      boat: { x: this.boat.pos.x, y: this.boat.pos.y, heading: this.boat.heading, speed: this.boat.speed, inLake: inLake(this.boat.pos, B.radius - 0.5) },
+      boat: { x: this.boat.pos.x, y: this.boat.pos.y, heading: this.boat.heading, speed: this.boat.speed, inLake: inLake(this.boat.pos, B.radius - 0.5), fuel: this.boat.fuel, boosting: this.boat.boosting },
+      net: this.net,
+      trophy: !!this.trophy || !!this.tossed,
       line: this.lineLen,
       fly: this.flyPos,
       target: this.target,

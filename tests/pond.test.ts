@@ -6,7 +6,7 @@ import { BOAT_CLEAR, FIELD, inLake, LAKE_R, NET, pushOut, ROCKS, SPOTS, START } 
 import { PHRASES } from '../src/data/fish';
 import { POND, POND_ORDER } from '../src/data/pond';
 import { generatePattern, noteEnd, noteEndBeat, noteStart } from '../src/fight/patterns';
-import { driveBoat, makeBoat, towBoat, tug } from '../src/lake/boat';
+import { driveBoat, makeBoat, towBoat, tug, tugDir } from '../src/lake/boat';
 import { makePondFish, orbitRadius, stepPondFish } from '../src/lake/pondfish';
 import { loadPond, POND_KEY, tally, writePond } from '../src/lake/pond-save';
 import { QuickReel } from '../src/lake/quick';
@@ -14,6 +14,18 @@ import { onStrip } from '../src/river/fish';
 
 const B = TUNING.boat;
 const dt = 1 / 60;
+
+/** A start and heading with nothing in the way for `len` units (the lake has rocks scattered about). */
+function clearLane(len: number): { pos: { x: number; y: number }; heading: number } {
+  for (let i = 0; i < 400; i++) {
+    const heading = (i * 2.399) % (Math.PI * 2);
+    const pos = { x: Math.cos(i * 1.7) * 400, y: Math.sin(i * 1.1) * 400 };
+    let ok = true;
+    for (let d = 0; d <= len && ok; d += 8) ok = inLake({ x: pos.x + Math.cos(heading) * d, y: pos.y + Math.sin(heading) * d }, B.radius + 30);
+    if (ok) return { pos, heading };
+  }
+  throw new Error('no clear water found');
+}
 
 describe('the lake', () => {
   it('everything is where it can be reached', () => {
@@ -48,11 +60,12 @@ describe('the lake', () => {
 
 describe('the boat', () => {
   it('gets up to speed, and coasts to a stop', () => {
-    const b = makeBoat({ x: 0, y: 0 }, 0);
+    const lane = clearLane(900);
+    const b = makeBoat(lane.pos, lane.heading);
     for (let i = 0; i < 60 * 4; i++) driveBoat(b, 1, 0, dt);
     expect(b.speed).toBeGreaterThan(B.maxSpeed * 0.75);
     expect(b.speed).toBeLessThanOrEqual(B.maxSpeed);
-    expect(b.pos.x).toBeGreaterThan(200);
+    expect(dist(b.pos, lane.pos)).toBeGreaterThan(200);
     for (let i = 0; i < 60 * 5; i++) driveBoat(b, 0, 0, dt);
     expect(Math.abs(b.speed)).toBeLessThan(2);
   });
@@ -72,6 +85,48 @@ describe('the boat', () => {
     expect(r.heading).toBeLessThan(-0.2);
   });
 
+  it('boosts: faster than flat out, for as long as the tank lasts, then it has to refill', () => {
+    const lane = clearLane(2600);
+    const b = makeBoat(lane.pos, lane.heading);
+    let top = 0;
+    let boosted = 0;
+    for (let i = 0; i < 60 * 6; i++) {
+      driveBoat(b, 1, 0, dt, 1, 0, true);
+      top = Math.max(top, b.speed);
+      if (b.boosting) boosted += dt;
+    }
+    expect(top).toBeGreaterThan(B.maxSpeed * 1.5);
+    expect(top).toBeLessThanOrEqual(B.boostSpeed);
+    expect(boosted).toBeGreaterThan(B.boostSeconds * 0.9);
+    // Holding the button on an empty tank does not keep it boosting the whole time.
+    expect(boosted).toBeLessThan(6 * 0.8);
+    // Back at cruising speed, and after a rest the tank is full again.
+    for (let i = 0; i < 60 * 6; i++) driveBoat(b, 1, 0, dt);
+    expect(b.speed).toBeLessThanOrEqual(B.maxSpeed + 1);
+    expect(b.fuel).toBe(1);
+    expect(b.spent).toBe(false);
+  });
+
+  it('the boost does nothing in reverse or with the throttle shut', () => {
+    const b = makeBoat({ x: 0, y: 0 }, 0);
+    for (let i = 0; i < 120; i++) driveBoat(b, 0, 0, dt, 1, 0, true);
+    expect(b.boosting).toBe(false);
+    expect(b.fuel).toBe(1);
+    for (let i = 0; i < 120; i++) driveBoat(b, -1, 0, dt, 1, 0, true);
+    expect(b.boosting).toBe(false);
+  });
+
+  it('a tug in a direction moves it that way', () => {
+    const b = makeBoat({ x: 0, y: 0 }, 0);
+    tugDir(b, { x: -3, y: 0 }, 100);
+    expect(b.vel.x).toBeCloseTo(-100, 5);
+    expect(b.vel.y).toBeCloseTo(0, 5);
+    for (let i = 0; i < 90; i++) towBoat(b, null, dt);
+    expect(b.pos.x).toBeLessThan(-15);
+    // And it is one lurch, not a drift: it has all but stopped a second and a half later.
+    expect(Math.hypot(b.vel.x, b.vel.y)).toBeLessThan(3);
+  });
+
   it('slows quickly when you are fishing', () => {
     const b = makeBoat({ x: 0, y: 0 }, 0);
     b.speed = B.maxSpeed;
@@ -83,7 +138,7 @@ describe('the boat', () => {
     for (let h = 0; h < 12; h++) {
       const b = makeBoat(START.pos, (h / 12) * Math.PI * 2);
       for (let i = 0; i < 60 * 30; i++) {
-        driveBoat(b, 1, Math.sin(i / 90 + h), dt);
+        driveBoat(b, 1, Math.sin(i / 90 + h), dt, 1, 0, i % 400 < 200);
         expect(inLake(b.pos, B.radius - 0.5)).toBe(true);
       }
     }
@@ -115,7 +170,7 @@ describe('the boat', () => {
   });
 
   it('a boat towed hard at the shore for a minute is still in the lake', () => {
-    const b = makeBoat({ x: 600, y: 0 }, 0);
+    const b = makeBoat({ x: LAKE_R - 200, y: 0 }, 0);
     for (let i = 0; i < 60 * 60; i++) {
       if (i % 33 === 0) tug(b, { x: 5000, y: 300 * Math.sin(i) }, TUNING.tow.jump);
       towBoat(b, null, dt);
@@ -232,7 +287,8 @@ describe('fights around the boat', () => {
       for (let seed = 1; seed <= 250; seed++) {
         const pickup = seed % 4;
         const a = seed * 2.4;
-        const start = { x: NET.x + Math.cos(a) * (60 + (seed % 7) * 22), y: NET.y + Math.sin(a) * (50 + (seed % 5) * 14) };
+        // The fish starts level with the boat or above it on screen, as the scene arranges.
+        const start = { x: NET.x + Math.cos(a) * (60 + (seed % 7) * 22), y: NET.y - 4 - Math.abs(Math.sin(a)) * (50 + (seed % 5) * 22) };
         const notes = generatePattern({ species: key, size: sp.tier, bpm: 110, seed, start, water: FIELD, net: NET, pickup, cfg: sp.fight, avoid: { x: NET.x, y: NET.y, r: BOAT_CLEAR } });
         const last = notes[notes.length - 1];
         expect(last.kind === 'tap' && last.net).toBe(true);

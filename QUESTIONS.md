@@ -28,3 +28,14 @@ Open questions, each with the reading I picked so the build could keep going.
    bouncing off the boat) would be their own task.
 10. **Still open from before:** the hookset is two beats after the strip that got the
     take, and SPACE does not set the hook (`take.beatsAfter`, `take.stripSets`).
+11. **"Larger or semi infinite": I made it much larger, with a far shore.** Truly
+    endless water needs fish and rocks made up as you go, which is its own task. Say
+    if you want that instead.
+12. **Boost is a tank on SHIFT.** It could instead be free, or earned (a clean cast or
+    a catch refills it), or fired on the beat. Tank was the simplest thing to feel.
+13. **"The direction of the next note": I took this as the way the fish is about to
+    travel,** from the note it is on to the next one. The other reading is from the
+    boat toward the next note. They differ most when the fish crosses in front of you.
+14. **SPEC.md does not mention the boost or the size of the lake.** Sessions do not
+    edit it; say the word and the next one folds these in.
+

@@ -11,39 +11,40 @@ export interface Rock {
   kind: 'rock' | 'island';
 }
 
-export const LAKE_R = 780;
+export const LAKE_R = 2600;
+
+export const DOCK: P = { x: 0, y: LAKE_R - 38 };
+export const START = { pos: { x: 0, y: LAKE_R - 170 }, heading: -Math.PI / 2 };
+
+/** A fixed stream of numbers, so the lake is the same every time. */
+function stream(seed: number): () => number {
+  let s = seed;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
 
 export const ROCKS: Rock[] = [
   // the rock garden, north east
-  { x: 420, y: -330, r: 34, kind: 'rock' },
-  { x: 505, y: -250, r: 24, kind: 'rock' },
-  { x: 360, y: -430, r: 28, kind: 'rock' },
-  { x: 470, y: -420, r: 18, kind: 'rock' },
-  { x: 560, y: -360, r: 30, kind: 'rock' },
-  // loose ones
-  { x: -150, y: 300, r: 20, kind: 'rock' },
-  { x: 210, y: 120, r: 16, kind: 'rock' },
-  { x: -40, y: -190, r: 22, kind: 'rock' },
-  { x: 120, y: -560, r: 26, kind: 'rock' },
-  { x: -520, y: 60, r: 20, kind: 'rock' },
+  { x: 1092, y: -858, r: 34, kind: 'rock' },
+  { x: 1313, y: -650, r: 24, kind: 'rock' },
+  { x: 936, y: -1118, r: 28, kind: 'rock' },
+  { x: 1222, y: -1092, r: 18, kind: 'rock' },
+  { x: 1456, y: -936, r: 30, kind: 'rock' },
+  { x: 1010, y: -700, r: 20, kind: 'rock' },
+  { x: 1180, y: -980, r: 22, kind: 'rock' },
   // the island, west of the middle
-  { x: -300, y: -120, r: 70, kind: 'island' },
+  { x: -780, y: -312, r: 110, kind: 'island' },
 ];
 
 /** Lily pads: decoration only, in the cove to the north west. */
 export const PADS: P[] = [];
 {
-  let s = 7;
-  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 70; i++) {
+  const r = stream(7);
+  for (let i = 0; i < 190; i++) {
     const a = Math.PI * (1.05 + r() * 0.42);
-    const d = 470 + r() * 280;
+    const d = 1150 + r() * 780;
     PADS.push({ x: Math.cos(a) * d, y: Math.sin(a) * d });
   }
 }
-
-export const DOCK: P = { x: 0, y: 742 };
-export const START = { pos: { x: 0, y: 610 }, heading: -Math.PI / 2 };
 
 /** True if a thing of radius `margin` at p is on open water. */
 export function inLake(p: P, margin = 0): boolean {
@@ -88,32 +89,64 @@ export interface Spot {
 }
 
 const common = { bluegill: 3, perch: 3, pumpkinseed: 2 };
+const near = (dx: number, dy: number): P => ({ x: START.pos.x + dx, y: START.pos.y + dy });
 
 export const SPOTS: Spot[] = [
   // around the dock: ordinary fish, and one bass to learn the fight on
-  { home: { x: -110, y: 500 }, pool: common },
-  { home: { x: 130, y: 470 }, pool: common },
-  { home: { x: 20, y: 380 }, pool: { bass: 1 } },
-  { home: { x: -260, y: 420 }, pool: common },
-  { home: { x: 300, y: 380 }, pool: common },
-  // the middle
-  { home: { x: 60, y: 180 }, pool: { ...common, bass: 3 } },
-  { home: { x: -160, y: 120 }, pool: { ...common, bass: 2 } },
-  { home: { x: 330, y: 40 }, pool: { perch: 2, bass: 3, pike: 2 } },
-  { home: { x: 60, y: -60 }, pool: { perch: 2, bass: 2 } },
+  { home: near(-110, -110), pool: common },
+  { home: near(130, -140), pool: common },
+  { home: near(20, -230), pool: { bass: 1 } },
+  { home: near(-260, -190), pool: common },
+  { home: near(300, -230), pool: common },
+  // a little farther out
+  { home: near(60, -430), pool: { ...common, bass: 3 } },
+  { home: near(-160, -490), pool: { ...common, bass: 2 } },
+  { home: near(330, -570), pool: { perch: 2, bass: 3, pike: 2 } },
+  { home: near(60, -670), pool: { perch: 2, bass: 2 } },
   // lily cove, north west: the Bogwump
-  { home: { x: -470, y: -330 }, pool: { bogwump: 1 } },
-  { home: { x: -560, y: -180 }, pool: { pumpkinseed: 3, bass: 2 } },
+  { home: { x: -1222, y: -858 }, pool: { bogwump: 1 } },
+  { home: { x: -1456, y: -468 }, pool: { pumpkinseed: 3, bass: 2 } },
   // the rock garden, north east: pike and Snaggletusk
-  { home: { x: 450, y: -180 }, pool: { pike: 1 } },
-  { home: { x: 300, y: -300 }, pool: { snaggletusk: 1 } },
+  { home: { x: 1170, y: -468 }, pool: { pike: 1 } },
+  { home: { x: 780, y: -780 }, pool: { snaggletusk: 1 } },
   // the deep end, far north: sturgeon and Lanternjaw
-  { home: { x: -60, y: -470 }, pool: { sturgeon: 1 } },
-  { home: { x: 40, y: -650 }, pool: { lanternjaw: 1 } },
+  { home: { x: -156, y: -1222 }, pool: { sturgeon: 1 } },
+  { home: { x: 104, y: -1690 }, pool: { lanternjaw: 1 } },
 ];
 
+// The rest of the lake is filled in by a fixed scatter: loose rocks, and fish that get
+// rarer and stranger the farther you are from the dock.
+{
+  const r = stream(4242);
+  for (let tries = 0, made = 0; made < 46 && tries < 4000; tries++) {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r()) * (LAKE_R - 160);
+    const k: Rock = { x: Math.cos(a) * d, y: Math.sin(a) * d, r: 15 + r() * 22, kind: 'rock' };
+    if (Math.hypot(k.x - START.pos.x, k.y - START.pos.y) < 260) continue;
+    if (SPOTS.some((s) => Math.hypot(k.x - s.home.x, k.y - s.home.y) < 150)) continue;
+    if (ROCKS.some((o) => Math.hypot(k.x - o.x, k.y - o.y) < k.r + o.r + 70)) continue;
+    ROCKS.push(k);
+    made++;
+  }
+  const monsters = ['bogwump', 'snaggletusk', 'lanternjaw'];
+  for (let tries = 0, made = 0; made < 60 && tries < 6000; tries++) {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r()) * (LAKE_R - 220);
+    const home = { x: Math.cos(a) * d, y: Math.sin(a) * d };
+    if (!inLake(home, 80)) continue;
+    if (SPOTS.some((s) => Math.hypot(home.x - s.home.x, home.y - s.home.y) < 300)) continue;
+    const far = Math.hypot(home.x - START.pos.x, home.y - START.pos.y);
+    if (far < 420) continue;
+    const pool: Record<string, number> =
+      far < 1100 ? { ...common, bass: 2 } : far < 2300 ? { bluegill: 2, perch: 2, bass: 3, pike: 2, sturgeon: 1 } : { bass: 2, pike: 3, sturgeon: 2, [monsters[made % 3]]: 2 };
+    SPOTS.push({ home, pool });
+    made++;
+  }
+}
+
 // ---------------------------------------------------------------- the fight screen
-// The fight is played in screen space (480 x 270) around the boat, which sits dead centre.
+// The fight is played in screen space (480 x 270). The boat sits at the bottom middle and
+// the fish has the rest of the screen.
 
 /** The part of the screen notes may appear on. */
 export const FIELD: P[] = [
@@ -127,6 +160,6 @@ export const FIELD: P[] = [
   { x: 22, y: 34 },
 ];
 /** Where the boat is on screen, and so where the net is. */
-export const NET: P = { x: 240, y: 135 };
+export const NET: P = { x: 240, y: 216 };
 /** px: notes keep this far from the boat (the net is the exception). */
 export const BOAT_CLEAR = 30;

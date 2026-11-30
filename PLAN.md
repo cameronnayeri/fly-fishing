@@ -36,7 +36,42 @@ Rules for ticking boxes are in CLAUDE.md. Work on the first unticked task. Stop 
 - [x] 1.8 The log. Every species, caught or blank, with count and best length.
       Done when: a landed fish shows in the log after a reload (browser test).
 
-**GATE 1. Stop.** Cameron plays for 15 minutes. The questions: is driving and casting
+**GATE 1 (first pass, 2026-11-30).** Cameron played it: "not a bad start". Notes: add a
+boost with splashes; a larger or semi-infinite body of water; the catch sits on the boat
+and blocks the view (bug); the back cast should go all the way behind the rod, as a
+whip; motor louder; in the fight the boat should sit at the bottom middle, and the fish
+should drag it on each note, in the direction of the next note, not constantly; more
+splashes everywhere.
+
+### Second pass (from Cameron's first set of notes)
+
+- [x] 2.1 Boost. Hold SHIFT with the throttle open: much faster, for as long as a tank
+      lasts, then it refills. The view widens, the bow comes up, a rooster tail off the stern.
+      Done when: unit tests cover top speed, the tank emptying and refilling, and no boost
+      in reverse; a bot holding SHIFT passes 200 (browser test).
+- [x] 2.2 The catch goes back in the water when its card is closed (it was staying on
+      the deck and blocking the view).
+      Done when: after the card is closed there is no catch on the boat (browser test).
+- [x] 2.3 A much bigger lake: more than ten times the area, with rocks and fish scattered
+      across it, stranger the farther from the dock. Water detail follows the boat.
+      Done when: every creature still has a home on open water, and a boat driven
+      anywhere stays on the water (unit tests).
+- [x] 2.4 The back cast goes all the way back behind the rod and whips forward again,
+      and the camera backs off while you cast so it can be seen.
+      Done when: frames of a bot cast show the line behind the angler (checked by eye).
+- [x] 2.5 The boat sits at the bottom middle of the fight screen.
+      Done when: the boat's place on the fight screen is the bottom middle (browser test);
+      generated fights still stay on the screen and off the boat (unit test).
+- [x] 2.6 The fish drags the boat on each note, in the direction of the next note (along
+      the track for a hold), and the boat stops between tugs.
+      Done when: unit test for a tug in a direction dying away; the boat is still
+      dragged a good distance in a bot fight (browser test).
+- [x] 2.7 Splashes that belong to the water: droplets and spreading rings for the wake,
+      the boost, the fly, strips, the hookset, every heave and hit, jumps going up and
+      coming down, tugs, bumps, and the catch going back in. Motor louder.
+      Done when: frames show the wake, the boost and a fight splash (checked by eye).
+
+**GATE 1 again. Stop.** Cameron plays for 15 minutes. The questions: is driving and casting
 pleasant, is the fight exciting, and is being dragged around funny?
 
 ## Step 2 (outline only, do not start): the look
