@@ -8,19 +8,19 @@ is to find out whether the three parts are fun together. Do not polish visuals i
 
 ## Step 0: setup
 
-- [ ] 0.1 Scaffold. Vite + TypeScript + three.js. Dev dependencies: typescript, vite,
+- [x] 0.1 Scaffold. Vite + TypeScript + three.js. Dev dependencies: typescript, vite,
       vitest, vite-plugin-singlefile, playwright. No others.
       Done when: `npm run dev` shows a blank scene and `npm run build` writes a single
       file at `play/fly-game.html` that opens from disk.
-- [ ] 0.2 Low-res render target. Everything draws at 480x270 and is scaled up by whole
+- [x] 0.2 Low-res render target. Everything draws at 480x270 and is scaled up by whole
       numbers with nearest-neighbour filtering, letterboxed.
       Done when: a screenshot test confirms every drawn pixel is the same whole-number size.
-- [ ] 0.3 Scene switching and direct links: `?scene=tying`, `?scene=cast`, `?scene=fight`,
+- [x] 0.3 Scene switching and direct links: `?scene=tying`, `?scene=cast`, `?scene=fight`,
       `?scene=calibrate`. A plain menu lists the scenes.
       Done when: each link opens its (empty) scene.
-- [ ] 0.4 `src/tuning.ts`, save module (browser storage), PROGRESS.md and QUESTIONS.md.
+- [x] 0.4 `src/tuning.ts`, save module (browser storage), PROGRESS.md and QUESTIONS.md.
       Done when: a value saved in one session is read back in the next (unit test).
-- [ ] 0.5 Verify pipeline: `npm run verify` runs typecheck, unit tests, build, and the
+- [x] 0.5 Verify pipeline: `npm run verify` runs typecheck, unit tests, build, and the
       browser tests, and prints VERIFY PASSED or fails loudly.
       Done when: verify passes on the empty project.
 
@@ -28,25 +28,25 @@ is to find out whether the three parts are fun together. Do not polish visuals i
 
 ### 1A. Beat clock and fight (first, because it is the newest and riskiest part)
 
-- [ ] 1.1 Beat clock on the Web Audio clock: current beat, time to next beat, nearest
+- [x] 1.1 Beat clock on the Web Audio clock: current beat, time to next beat, nearest
       beat and offset for a given input time. Pure math, unit tested.
       Done when: tests cover tempo changes between tracks, the first-beat offset, and
       the stored latency offset.
-- [ ] 1.2 Synthesized drum loop made in code at the BPM in tuning.ts (start at 100), with
+- [x] 1.2 Synthesized drum loop made in code at the BPM in tuning.ts (start at 100), with
       a clear downbeat. Also load an audio file plus its data file if present in
       `public/music/`.
       Done when: the loop plays in time with the beat clock for five minutes without drift.
-- [ ] 1.3 Calibration scene: tap along to a click 16 times, show and store the average
+- [x] 1.3 Calibration scene: tap along to a click 16 times, show and store the average
       offset, allow a redo.
       Done when: the stored offset shifts every judgment (unit test).
-- [ ] 1.4 Judge: perfect, good and miss windows from tuning.ts, widened by fly grade up
+- [x] 1.4 Judge: perfect, good and miss windows from tuning.ts, widened by fly grade up
       to the cap. Pure, unit tested.
-- [ ] 1.5 Pattern generator: builds a note list on the beat grid from four-beat phrases
+- [x] 1.5 Pattern generator: builds a note list on the beat grid from four-beat phrases
       in a species move set, seeded by species and size. Brook trout: small 16 beats,
       medium 24, large 32. Mostly taps and short runs, one jump in medium and large.
       Done when: tests over 500 seeds show every note inside the water area, every gap
       between notes reachable at the tempo, and the same seed giving the same pattern.
-- [ ] 1.6 Fight scene: the fish (a simple shape) moves along its path, notes show with
+- [x] 1.6 Fight scene: the fish (a simple shape) moves along its path, notes show with
       approach rings, taps, runs and jumps work, hook-hold bar drains and restores,
       escape at zero, landed at the end. Hit and miss each have a distinct sound and a
       small visual pop.
@@ -55,44 +55,44 @@ is to find out whether the three parts are fun together. Do not polish visuals i
 
 ### 1B. River, cast, drift, hookset
 
-- [ ] 1.7 River graybox in three.js with a fixed camera, laid out as SPEC section 4:
+- [x] 1.7 River graybox in three.js with a fixed camera, laid out as SPEC section 4:
       falls, pool, river to the lower right, near bank, three rocks. Flat colored
       shapes. The water area and the flow paths are data.
       Done when: the scene matches the layout and the fight scene uses the same water area.
-- [ ] 1.8 Fish shadows holding in three spots, each with a take radius and a spooked timer.
-- [ ] 1.9 Rhythm cast as SPEC section 4: cursor target, reach ring, strokes on the beat,
+- [x] 1.8 Fish shadows holding in three spots, each with a take radius and a spooked timer.
+- [x] 1.9 Rhythm cast as SPEC section 4: cursor target, reach ring, strokes on the beat,
       line gained per clean pair, line lost on a miss, deliver on a forward beat,
       landing scatter and softness from timing.
       Done when: a bot casting on the beat lands within the tight radius, a bot casting
       off the beat lands wide and spooks the nearest fish (browser tests).
-- [ ] 1.10 Drift along the flow paths, the take cue, the one-beat hookset, and the
+- [x] 1.10 Drift along the flow paths, the take cue, the one-beat hookset, and the
       hand-off into the fight with that fish's size.
       Done when: a bot can go from cast to landed fish with no menu in between.
 
 ### 1C. Tying
 
-- [ ] 1.11 Studio graybox: a hook in a vise seen from the side, built from simple 3D
+- [x] 1.11 Studio graybox: a hook in a vise seen from the side, built from simple 3D
       shapes. The thread is a rope chain from the bobbin to the hook.
-- [ ] 1.12 The wrap gesture: circling the mouse around the hook lays a turn of thread on
+- [x] 1.12 The wrap gesture: circling the mouse around the hook lays a turn of thread on
       the shank where the cursor is, and moving sideways walks the wraps along. Each
       wrap gives a small sound and the thread visibly tightens.
       Done when: wrapping feels continuous at slow and fast circling, with no skipped or
       doubled turns (unit tests on the turn counter with recorded mouse paths).
-- [ ] 1.13 The five Woolly Bugger steps from SPEC section 3, one at a time, each with a
+- [x] 1.13 The five Woolly Bugger steps from SPEC section 3, one at a time, each with a
       one-line prompt and a ghost outline of the target.
-- [ ] 1.14 Grader: 0 to 100 from tail length, evenness of body turns, spacing of hackle
+- [x] 1.14 Grader: 0 to 100 from tail length, evenness of body turns, spacing of hackle
       turns, distance of the last wraps from the eye, and closeness of the trim. Pure,
       unit tested. Result card with a one-word stamp.
       Done when: a careful bot scores above 85 and a sloppy bot scores below 50.
 
 ### 1D. Joining the loop
 
-- [ ] 1.15 Fly box: tied flies with their grade, pick one to take to the river. Saved.
-- [ ] 1.16 Catch log: species, size, and how clean the fight was. Saved.
-- [ ] 1.17 Flow: menu -> studio -> fly box -> river -> fight -> catch card -> river.
+- [x] 1.15 Fly box: tied flies with their grade, pick one to take to the river. Saved.
+- [x] 1.16 Catch log: species, size, and how clean the fight was. Saved.
+- [x] 1.17 Flow: menu -> studio -> fly box -> river -> fight -> catch card -> river.
       Done when: a browser test ties a fly, catches a fish with it and finds both in the
       saved data.
-- [ ] 1.18 A plain controls card on each scene (press H) and "For Cameron" notes in
+- [x] 1.18 A plain controls card on each scene (press H) and "For Cameron" notes in
       PROGRESS.md: what to try, which tuning numbers matter most, known rough spots.
 
 **GATE 1. Stop.** Cameron plays for 15 minutes. The question: does he want another fish?
