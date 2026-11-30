@@ -87,7 +87,7 @@ export class RiverScene implements Scene {
     'Hookset  CLICK on the beat the ring closes',
     'Fight  mouse on the circles, Z / X / click on the beat',
     'Purple track: press, keep holding, follow the fish',
-    'LET GO: release everything for that beat',
+    'Orange end: LET GO as the fish jumps',
   ];
 
   private r3d = new River3D();
@@ -171,7 +171,6 @@ export class RiverScene implements Scene {
 
   exit(): void {
     music.stop();
-    sfx.holdTone(false);
     input.botDriving = false;
     this.botMode = 'none';
   }
@@ -540,15 +539,19 @@ export class RiverScene implements Scene {
   private startFight(f: RiverFish, at: P, t: number, hookBeat?: number): void {
     f.state = 'hooked';
     this.fightsStarted++;
+    const delay = Math.max(1, Math.round(TUNING.fight.startDelayBeats));
+    const startBeat = hookBeat !== undefined ? hookBeat + delay : nextBeatOnGrid(music.timing, t, (delay * 60) / music.timing.bpm, 1, save.offset);
+    // The fight can start on any beat. A short pickup carries it to the music's next
+    // bar line, so its phrases sit on the bars and the net lands on a downbeat.
+    const pickup = (4 - (((startBeat % 4) + 4) % 4)) % 4;
     const notes = generatePattern({
       species: f.species,
       size: f.size,
       bpm: music.timing.bpm,
       seed: seedFor(f.species, f.size, save.catches.length * 131 + this.fightsStarted * 7 + Math.floor(this.rand() * 1e6)),
       start: at,
+      pickup,
     });
-    const delay = Math.max(0.5, TUNING.fight.startDelayBeats);
-    const startBeat = hookBeat !== undefined ? hookBeat + delay : nextBeatOnGrid(music.timing, t, (delay * 60) / music.timing.bpm, 1, save.offset);
     this.fight = new Fight(notes, music.timing, startBeat, this.fly.grade, save.offset, at);
     this.fightFish = f;
     this.fightHeading = f.heading;
@@ -563,12 +566,6 @@ export class RiverScene implements Scene {
     const fight = this.fight!;
     for (const p of presses) if (HIT_KEYS.includes(p.key)) fight.press(p.time, { x: p.x, y: p.y });
     fight.tick(t, { x: input.x, y: input.y }, input.isDown(...HIT_KEYS));
-    {
-      const bt = fight.beat(t);
-      const inRun = fight.notes.some((n) => n.kind === 'run' && bt >= n.beat && bt <= n.end);
-      const onFish = dist({ x: input.x, y: input.y }, fight.fishAt(t)) <= TUNING.fight.followRadius;
-      sfx.holdTone(fight.state === 'running' && inRun && onFish && input.isDown(...HIT_KEYS));
-    }
     const a = fight.fishAt(t - 0.04);
     const b = fight.fishAt(t);
     if (dist(a, b) > 0.4) this.fightHeading = Math.atan2(b.y - a.y, b.x - a.x);
@@ -630,7 +627,7 @@ export class RiverScene implements Scene {
           this.wobbleAt = t;
           pull(-1);
           fx.shake(2, 0.2);
-          fx.word(e.at.x, e.at.y - 30, 'too tight', COLORS.miss);
+          fx.word(e.at.x, e.at.y - 30, 'let go!', COLORS.miss);
           break;
         case 'landed':
           this.finishFight(true, t);
@@ -645,13 +642,12 @@ export class RiverScene implements Scene {
   private finishFight(landed: boolean, t: number): void {
     const f = this.fightFish!;
     const fight = this.fight!;
-    sfx.holdTone(false);
     const at = fight.fishAt(t);
     f.state = 'gone';
     f.respawnAt = t + A.respawn;
     const sp = FISH[f.species];
     if (landed) {
-      sfx.landed();
+      sfx.landed(15 / music.timing.bpm);
       fx.shake(2, 0.25);
       fx.burst(at.x, at.y, 26, COLORS.text, { speed: 80, up: 50, g: 220, life: 0.6 });
       fx.burst(at.x, at.y, 12, COLORS.accent, { speed: 60, up: 40, g: 160, life: 0.7 });
@@ -965,8 +961,9 @@ export class RiverScene implements Scene {
     else if (this.mode === 'fight' && this.fight && save.catches.length < 3) {
       // Teach the two note shapes while the first few fish are being fought.
       const b = this.fight.beat(t);
-      const run = this.fight.notes.find((n) => n.kind === 'run' && b > n.beat - 2.5 && b < n.end);
-      if (run) prompt = 'Purple track: press on its start, KEEP HOLDING, and follow the fish to the end.';
+      const run = this.fight.notes.findIndex((n) => n.kind === 'run' && b > n.beat - 2.5 && b < n.end);
+      if (run >= 0 && this.fight.endsInJump(run)) prompt = 'Hold along the track, then LET GO as the fish jumps at the orange end.';
+      else if (run >= 0) prompt = 'Purple track: press on its start, keep holding, follow the fish.';
       else if (b < 3 && save.catches.length === 0) prompt = 'Mouse onto each circle. Z, X or click as its ring closes.';
     }
     if (prompt) {
@@ -1020,7 +1017,8 @@ export class RiverScene implements Scene {
           this.botDone.add(id);
           const at = n.kind === 'run' ? n.path[0] : n;
           input.move(at.x, at.y);
-          tap('KeyZ', due, n.kind === 'run' ? (n.end - n.beat) * spb + 0.07 - (t - due) : 0.04);
+          // A run is held to its end, or let go just before it when the fish jumps there.
+          tap('KeyZ', due, n.kind === 'run' ? (n.end - n.beat) * spb + (f.endsInJump(i) ? -0.08 : 0.07) - (t - due) : 0.04);
           input.move(fish.x, fish.y);
         }
       });

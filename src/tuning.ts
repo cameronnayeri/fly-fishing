@@ -87,7 +87,8 @@ export const TUNING = {
     followRadius: 17, // px: how close the cursor must stay to the fish during a run
     noteRadius: 10, // px: drawn size of a note
     maxSpeed: 250, // px per second the generator assumes a player can move the mouse
-    startDelayBeats: 2, // beats between setting the hook and the first note. 1 is almost instant, 4 is a full bar of breathing room
+    startDelayBeats: 2, // whole beats between setting the hook and the first note. 1 is almost instant, 4 is a full bar of breathing room
+    releaseLate: 0.12, // seconds after the jump beat you may still be letting go
     waterMargin: 12, // px: notes stay this far inside the water edge
     anchorStart: 100, // px: how far the fish ranges at the start of the fight
     anchorEnd: 55, // px: how far it ranges near the net

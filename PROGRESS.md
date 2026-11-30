@@ -1,16 +1,24 @@
 # Progress log
 
-## For Cameron (GATE 1 again: the fourth pass is ready to play)
+## For Cameron (GATE 1 again: the fifth pass is ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls for the screen you are on,
 **ESC** goes back to the menu, **M** mutes. Calibrate timing from the menu first.
 
 **What changed since the build you played** (all river and fight; tying is untouched)
-- *Hold notes* are now a thick purple track with a HOLD tag. Press on the round start,
+- *Hold and release is one move now.* The fish only jumps at the end of a hold track.
+  That track ends in an orange LET GO cap with a ring closing on it: hold along the
+  track, and let go as the fish leaves the water. Letting go a little early is fine;
+  still holding when it is in the air costs you. There is no more LET GO note on its
+  own with nothing to let go of.
+- *Hold tracks* are a thick purple track with a HOLD tag. Press on the round start,
   keep the button down, and ride the fish to the far end. The track fills in behind
-  you and a tone sounds while you are doing it right. Let go or fall off and the ring
-  goes red and flashes HOLD!.
+  you. Let go or fall off and the ring goes red and flashes HOLD!. The steady tone
+  from the last build is gone.
+- *The net is on the downbeat.* Fights are lined up with the music's bars now, so the
+  last note lands on the "one" after three lead-in taps, and the catch jingle plays
+  in time.
 - *The fight starts sooner.* The first note comes 2 beats after the hookset, right where
   the fish took the fly. It is one number: `fight.startDelayBeats` in `src/tuning.ts`.
 - *The hookset is on the beat.* The ring closes 2 beats after the strip that got the
@@ -22,8 +30,8 @@ Click once so the sound starts. **H** shows the controls for the screen you are 
   and beat their tails in time, and the angler nods along.
 
 **What to try, in order (about 10 minutes)**
-1. "Test: fight only" from the menu, a few times. Is it obvious which notes are holds
-   before they start? Does the red HOLD! tell you why you are losing it?
+1. "Test: fight only" from the menu, a few times (it is a large fish, so two jumps).
+   Is it clear when to hold and when to let go? Does the net feel like it lands?
 2. Fish the river. Strip with SPACE on the beat until a fish takes, then CLICK when the
    ring closes. Does the hookset sit on the beat now? Is the gap before the first
    fight note right?
@@ -33,8 +41,9 @@ Click once so the sound starts. **H** shows the controls for the screen you are 
 **The question for this gate:** after 15 minutes, do you want another fish?
 
 **Feel knobs for this pass** (all in `src/tuning.ts`, each with a one-line note)
-- `fight.startDelayBeats` (2): beats from hookset to first note. 1 is almost instant,
-  4 is a full bar. Halves work too (1.5).
+- `fight.startDelayBeats` (2): whole beats from hookset to first note. 1 is almost
+  instant, 4 is a full bar.
+- `fight.releaseLate` (0.12 s): how long after the jump beat you may still be letting go.
 - `take.beatsAfter` (2): beats from the strip that got the take to the hookset. Keep it
   a whole number to stay on the beat. 1 is a snap reaction, 3 or 4 is a long wind-up.
 - `take.stripSets` (false): set true if you want SPACE to set the hook as well.
@@ -55,9 +64,8 @@ Click once so the sound starts. **H** shows the controls for the screen you are 
 **Known rough spots**
 - Still flat placeholder shapes and plain colors, on purpose (Step 1).
 - Nobody has played this pass by hand. Bots played it and I looked at still frames of
-  the holds, the hookset and the water. Whether the pulse of the current FEELS good
-  in motion, and whether the hold tone is pleasant, is yours to judge. I could not
-  hear any of the sounds.
+  the holds, the jump, the hookset and the water. Whether the pulse of the current and
+  the let-go FEEL good in motion is yours to judge. I could not hear any of the sounds.
 - The current's pulse also moves the fly, so a swinging fly now steps downstream on
   each beat. It travels the same distance as before. If that makes the fly harder to
   read, `water.pulse` turns it down for everything at once.
@@ -65,6 +73,9 @@ Click once so the sound starts. **H** shows the controls for the screen you are 
   the fish is lost with "You kept stripping". That is the cost of moving the hookset
   to the rod hand; `take.stripSets` undoes it.
 - The fish in the fight does not move to the pulse (it already moves to the notes).
+- Because fights line up with the bars, a fight is up to 3 beats longer than before,
+  depending on which beat you set the hook on.
+- A plain hold (white end) does not ask you to let go at its end. Only the orange end does.
 - Tying rough spots from the third pass still stand (no undo, plumes only lie along
   the hook, abrupt jumps along the hook take half a circle to catch up).
 - SPEC.md does not describe this pass (see QUESTIONS.md, item 1).
@@ -76,9 +87,17 @@ Click once so the sound starts. **H** shows the controls for the screen you are 
   the half beats (where the hold is checked), a white-ringed end cap, and a HOLD tag
   over its round start. A tap is a white disc with a number. They never share a shape.
 - While a hold is running, a double ring around the fish is the thing to stay inside.
-  Held and on the fish: purple ring, the ridden part of the track fills in, a steady
-  tone sounds. Button up or off the fish: everything goes red, the tone cuts, HOLD!
-  flashes on the half beat.
+  Held and on the fish: purple ring, the ridden part of the track fills in. Button up
+  or off the fish: everything goes red and HOLD! flashes on the half beat. (A steady
+  tone was tried here in the fourth pass and removed in the fifth: unpleasant.)
+- Fifth pass, the jump: a jump is always the end of a two-beat run, on beat 3 of its
+  bar. The run's far end is an orange cap with an up arrow, a LET GO tag and a ring
+  that closes on the beat. The run is not checked on its last half beat, so letting
+  go up to half a beat early is clean; the button must be up by `fight.releaseLate`
+  after the beat. The fish leaves the water on the beat and is back most of a beat later.
+- Fifth pass, bars: the fight starts on whatever beat `startDelayBeats` gives, opens
+  with a pickup of 0 to 3 beats to the next bar line, then plays whole bars. The last
+  bar is taps on 1, 2, 3 and the net on the next downbeat.
 - The first few fights show a one-line prompt whenever a hold is coming.
 - The first note of every fight is at the spot where the fish was hooked, and comes
   `fight.startDelayBeats` after the hookset beat. The count-in number is gone.
@@ -240,3 +259,9 @@ Nothing.
   beat pulse for water, fly drift, foam, fish and angler. Generator fix: runs stay in
   the fish's range so the net is always reachable.
   `npm run verify` green: typecheck, 69 unit tests, single-file build, 5 browser tests.
+- 2026-11-30 Cameron's fourth set of Gate 1 notes: the unclear part was hold and release,
+  not the drag; the drag tone is unpleasant; netting should be on the beat.
+- 2026-11-30 Fifth pass (PLAN 5.1-5.3). Jumps are the orange end of a hold track with a
+  let-go window; the hold tone is removed; fights sit on the music's bars with a
+  pickup and the net on the downbeat; catch jingle in sixteenths.
+  `npm run verify` green: typecheck, 71 unit tests, single-file build, 5 browser tests.

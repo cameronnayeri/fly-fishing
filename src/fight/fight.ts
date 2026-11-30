@@ -34,6 +34,7 @@ export class Fight {
   readonly states: NoteState[];
   readonly lastBeat: number;
   private scale: number;
+  private leaps: boolean[]; // per note: a run that ends with the fish jumping (let go at its end)
 
   constructor(
     readonly notes: Note[],
@@ -45,6 +46,7 @@ export class Fight {
   ) {
     this.states = notes.map(() => ({ judged: false, ticksDone: 0, ticksHit: 0 }));
     this.scale = windowScale(grade);
+    this.leaps = notes.map((n, i) => n.kind === 'run' && notes[i + 1]?.kind === 'jump' && notes[i + 1].beat === n.end);
     this.lastBeat = notes.length ? noteEndBeat(notes[notes.length - 1]) : 0;
   }
 
@@ -67,8 +69,15 @@ export class Fight {
     return Math.max(0, Math.min(1, this.beat(time) / Math.max(1, this.lastBeat)));
   }
 
-  private ticksOf(n: Note): number {
-    return n.kind === 'run' ? Math.round((n.end - n.beat) / TICK) : 0;
+  /** True for a run that ends in a jump: the player lets go at its end. */
+  endsInJump(i: number): boolean {
+    return this.leaps[i];
+  }
+
+  /** Half beats a run is checked on. A run into a jump is not checked on its last beat: that is the let-go. */
+  private ticksOf(i: number): number {
+    const n = this.notes[i];
+    return n.kind === 'run' ? Math.round((n.end - n.beat) / TICK) - (this.leaps[i] ? 1 : 0) : 0;
   }
 
   private good(time: number): void {
@@ -138,10 +147,11 @@ export class Fight {
       const s = this.states[i];
       const nt = this.timeOf(n.beat);
       if (n.kind === 'jump') {
-        if (!s.judged && t >= nt && s.pressedInWindow === undefined) s.pressedInWindow = held; // holding through the leap
-        if (!s.judged && t > nt + late) {
+        // The fish is in the air: the button has to be up a moment after the beat at the
+        // latest. Letting go a little early is always fine.
+        if (!s.judged && t > nt + TUNING.fight.releaseLate) {
           s.judged = true;
-          const bad = !!s.pressedInWindow;
+          const bad = held || !!s.pressedInWindow;
           s.result = bad ? 'miss' : 'perfect';
           if (bad) {
             this.hold -= H.jumpMiss;
@@ -153,7 +163,7 @@ export class Fight {
       }
       if (!s.judged && t > nt + late) this.decide(i, 'miss', noteStart(n), time);
       if (n.kind === 'run') {
-        const total = this.ticksOf(n);
+        const total = this.ticksOf(i);
         while (s.ticksDone < total && t >= this.timeOf(n.beat + (s.ticksDone + 1) * TICK)) {
           s.ticksDone++;
           const fish = fishPosAt(this.notes, n.beat + s.ticksDone * TICK, this.start);
@@ -183,7 +193,7 @@ export class Fight {
   }
 
   private done(): boolean {
-    return this.notes.every((n, i) => this.states[i].judged && this.states[i].ticksDone >= this.ticksOf(n));
+    return this.notes.every((_, i) => this.states[i].judged && this.states[i].ticksDone >= this.ticksOf(i));
   }
 
   /**
@@ -193,11 +203,11 @@ export class Fight {
   caught(): number {
     let got = 0;
     let max = 0;
-    this.notes.forEach((n, i) => {
+    this.notes.forEach((_, i) => {
       const st = this.states[i];
       max += 1;
       got += st.result === 'perfect' ? 1 : st.result === 'good' ? 0.7 : 0;
-      const ticks = this.ticksOf(n);
+      const ticks = this.ticksOf(i);
       max += ticks * 0.5;
       got += st.ticksHit * 0.5;
     });
@@ -208,11 +218,11 @@ export class Fight {
   accuracy(): number {
     let got = 0;
     let max = 0;
-    this.notes.forEach((n, i) => {
+    this.notes.forEach((_, i) => {
       const s = this.states[i];
       max += 1;
       got += s.result === 'perfect' ? 1 : s.result === 'good' ? 0.6 : 0;
-      const ticks = this.ticksOf(n);
+      const ticks = this.ticksOf(i);
       max += ticks * 0.5;
       got += s.ticksHit * 0.5;
     });

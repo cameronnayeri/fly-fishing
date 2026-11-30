@@ -37,24 +37,49 @@ describe('fight pattern generator', () => {
       for (let seed = 1; seed <= 500; seed++) {
         const size = sizes[seed % 3];
         const start = seed % 2 ? randomStart(seed) : SPOTS[seed % SPOTS.length];
-        const notes = generatePattern({ species: 'brook', size, bpm, seed, start });
+        const pickup = seed % 4;
+        const notes = generatePattern({ species: 'brook', size, bpm, seed, start, pickup });
         expect(notes.length).toBeGreaterThan(5);
         const last = notes[notes.length - 1];
         expect(last.kind === 'tap' && last.net).toBe(true);
-        expect(noteEndBeat(last)).toBe(beatsFor[size] - 1);
+        // The net is on the downbeat after the last bar, whatever beat the fight started on.
+        expect(noteEndBeat(last)).toBe(pickup + beatsFor[size]);
+        expect(notes[0].beat).toBe(0);
         expect(dist(noteStart(last), NET)).toBeLessThan(0.01);
         expect(notes.filter((n) => n.kind === 'jump').length).toBe(jumpsFor[size]);
         for (const n of notes) for (const p of allPoints(n)) expect(insideWith(p, WATER, TUNING.fight.waterMargin - 0.01)).toBe(true);
         for (let i = 1; i < notes.length; i++) {
           const gapBeats = notes[i].beat - noteEndBeat(notes[i - 1]);
-          expect(gapBeats).toBeGreaterThan(0);
           const d = dist(noteEnd(notes[i - 1]), noteStart(notes[i]));
+          if (notes[i].kind === 'jump') {
+            // A jump is the end of a run: same beat, same place. Nothing else may share a beat.
+            expect(notes[i - 1].kind).toBe('run');
+            expect(gapBeats).toBe(0);
+            expect(d).toBeLessThan(0.01);
+            continue;
+          }
+          expect(gapBeats).toBeGreaterThan(0);
           expect(d).toBeLessThanOrEqual(TUNING.fight.maxSpeed * gapBeats * spb + 1e-6);
         }
         for (const n of notes) if (n.kind === 'run') expect(pathLength(n.path)).toBeLessThanOrEqual(TUNING.fight.maxSpeed * (n.end - n.beat) * spb);
       }
     });
   }
+
+  it('phrases sit on the bars: after the pickup, runs and jumps keep their place in the bar', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const pickup = seed % 4;
+      const notes = generatePattern({ species: 'brook', size: 'large', bpm: 110, seed, start: SPOTS[seed % SPOTS.length], pickup });
+      // A jump is always on beat 3 of a bar (two beats into its phrase).
+      for (const n of notes) if (n.kind === 'jump') expect((((n.beat - pickup) % 4) + 4) % 4).toBe(2);
+      // Only whole and half beats.
+      for (const n of notes) expect(Math.abs(n.beat * 2 - Math.round(n.beat * 2))).toBeLessThan(1e-9);
+      // The pickup is short: at most two notes before the first bar line.
+      expect(notes.filter((n) => n.beat < pickup).length).toBeLessThanOrEqual(2);
+      const net = notes[notes.length - 1];
+      expect((net.beat - pickup) % 4).toBe(0);
+    }
+  });
 
   it('the same seed gives the same pattern', () => {
     const a = generatePattern({ species: 'brook', size: 'large', bpm: 110, seed: 42, start: SPOTS[1] });

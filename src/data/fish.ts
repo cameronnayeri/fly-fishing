@@ -44,7 +44,8 @@ export const PHRASES: Record<string, Phrase> = {
   run3: { name: 'run3', events: [run(0, 2.5), tap(3.5, 'shake')] },
   runrun: { name: 'runrun', events: [run(0, 1.5), tap(2), run(2.5, 1)] },
   // special
-  jump: { name: 'jump', events: [tap(0), tap(1, 'shake'), { at: 2, kind: 'jump', move: 'none' }] },
+  // The fish runs, then leaps at the end of the run: hold along the track, let go as it jumps.
+  jump: { name: 'jump', events: [run(0, 2), { at: 2, kind: 'jump', move: 'none' }] },
   open: { name: 'open', events: [tap(0), tap(2)] },
 };
 

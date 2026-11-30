@@ -42,4 +42,11 @@ Open questions, each with the reading I picked so the build could keep going.
     Tell me whether to go further or pull it back after you have watched it.
 12. **The fly drifts in spurts too.** It follows the pulsing current. If that hurts
     reading the swing, the fly can keep a steady drift while the water around it pulses.
+13. **"Hold and release": I took this to mean the orange LET GO note.** It used to
+    show up after two taps, with nothing held, so there was nothing to let go of. It
+    is now the end of a hold track. If you meant something else, tell me which note.
+14. **"Netting on beat": the net was already on a beat, but on the "four" after a
+    rest.** I read the note as "it should land on the strong beat", lined the fight up
+    with the music's bars and put the net on the "one". If it still feels off, the
+    next thing to check is your calibration offset.
 

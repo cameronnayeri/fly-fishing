@@ -204,6 +204,24 @@ The design for this pass is in PROGRESS.md ("Fourth pass design"). SPEC.md is st
       Done when: unit tests show the pulse averages to 1 over a beat (things drift
       exactly as far as before) and a holding fish kicks but stays home.
 
+**GATE 1 (fourth pass, 2026-11-30).** Cameron played it. Notes: the unclear part was
+the hold and release (the LET GO note), not the drag; the drag now makes an unpleasant
+noise; netting should be on the beat.
+
+### 1H. Fifth pass (from Cameron's fourth set of Gate 1 notes)
+
+- [x] 5.1 Hold and release as one move. The fish only jumps at the end of a hold track.
+      The track ends in an orange LET GO cap with a closing ring; the button comes up
+      as the fish leaves the water. `fight.releaseLate` is how late that may be.
+      Done when: unit tests cover letting go early, on the beat, a hair late, and not
+      at all; a generated jump is always the end of a run; the fight bots still pass.
+- [x] 5.2 The drag is quiet again. The steady tone added in 4.1 is removed.
+- [x] 5.3 The net is on the downbeat. Fights open with a pickup of 0 to 3 beats so
+      their phrases sit on the music's bars, and the net lands on the first beat of
+      the bar after the last one. The catch jingle plays in sixteenth notes.
+      Done when: unit tests show the net on a bar line for every starting beat, and
+      the net stays reachable (500 seeds at two tempos).
+
 **GATE 1 again. Stop.** Cameron plays for 15 minutes. The question: does he want another
 fish? His notes decide whether Step 1 gets another pass or Step 2 starts.
 

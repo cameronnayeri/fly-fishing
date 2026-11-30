@@ -5,6 +5,10 @@
 // toward the net, so each phrase is placed around an anchor that slides from the hook
 // point to the net. The last note is always the scoop at the net.
 //
+// Phrases sit on the music's bars. The fight can start on any beat, so it opens with a
+// short pickup (0 to 3 beats) that runs up to the next bar line, and the scoop lands on
+// the downbeat after the last bar. A jump is always the end of a run, on the same beat.
+//
 // Guarantees (unit tested): every note is inside the water with a margin, and every
 // move between notes is reachable with the mouse at the track's tempo.
 
@@ -26,6 +30,7 @@ export interface PatternInput {
   start?: P; // where the fish is when hooked
   water?: P[];
   net?: P;
+  pickup?: number; // whole beats from the first note to the music's next bar line (0 to 3)
 }
 
 /** Where a note starts and ends, for chaining moves. */
@@ -50,6 +55,7 @@ export function generatePattern(inp: PatternInput): Note[] {
   const ok = (p: P) => insideWith(p, water, F.waterMargin, 480, 264);
 
   const phraseCount = Math.floor(cfg.beats / 4);
+  const pickup = Math.max(0, Math.min(3, Math.round(inp.pickup ?? 0)));
   const jumpAt = new Set<number>();
   for (let tries = 0; jumpAt.size < cfg.jumps && tries < 50; tries++) jumpAt.add(1 + Math.floor(r() * Math.max(1, phraseCount - 2)));
 
@@ -81,18 +87,22 @@ export function generatePattern(inp: PatternInput): Note[] {
     return from;
   };
 
-  for (let ph = 0; ph < phraseCount; ph++) {
-    const base = ph * 4;
-    const anchor = anchorAt(ph);
-    const range = rangeAt(ph);
+  const dart = (at: number) => ({ at, kind: 'tap' as const, move: 'dart' as const, len: undefined });
+  const PICKUPS = [[], [dart(0)], [dart(0), dart(1)], [dart(0), dart(2)]];
+
+  // ph -1 is the pickup, if there is one.
+  for (let ph = pickup > 0 ? -1 : 0; ph < phraseCount; ph++) {
+    const base = ph < 0 ? 0 : pickup + ph * 4;
+    const anchor = anchorAt(Math.max(0, ph));
+    const range = rangeAt(Math.max(0, ph));
     const last = ph === phraseCount - 1;
     const name = last ? 'net' : jumpAt.has(ph) ? 'jump' : ph === 0 ? 'open' : pickWeighted(r, cfg.phrases);
-    const events = last
-      ? [
-          { at: 0, kind: 'tap' as const, move: 'dart' as const },
-          { at: 1, kind: 'tap' as const, move: 'shake' as const },
-        ]
-      : PHRASES[name].events;
+    const events =
+      ph < 0
+        ? PICKUPS[pickup]
+        : last
+          ? [dart(0), { at: 1, kind: 'tap' as const, move: 'shake' as const, len: undefined }, dart(2)]
+          : PHRASES[name].events;
     let n = 0;
     for (const ev of events) {
       const beat = base + ev.at;
@@ -111,7 +121,7 @@ export function generatePattern(inp: PatternInput): Note[] {
         const rg = last ? 40 : range;
         // The very first note is right where the fish was hooked: that is where the
         // player is already looking, so the fight can start almost at once.
-        if (ph === 0 && n === 1) pos = start;
+        if (notes.length === 0) pos = start;
         else pos = shake ? stepFrom(pos, 9, Math.min(22, maxD), a, rg + 20) : stepFrom(pos, Math.min(34, maxD * 0.5), Math.min(110, maxD), a, rg);
         notes.push({ kind: 'tap', beat, x: pos.x, y: pos.y, n });
         lastBeat = beat;
@@ -126,8 +136,9 @@ export function generatePattern(inp: PatternInput): Note[] {
       lastBeat = beat + len;
     }
     if (last) {
-      // The scoop. Two beats of room so the last drag to the net is always reachable.
-      const beat = base + 3;
+      // The scoop, on the downbeat after the last bar. Two beats of room so the last
+      // drag to the net is always reachable.
+      const beat = base + 4;
       const far = dist(pos, net) > reach(beat - lastBeat);
       const at = far ? pos : net; // (never happens in practice; keeps the guarantee airtight)
       notes.push({ kind: 'tap', beat, x: at.x, y: at.y, net: true, n: n + 1 });

@@ -132,8 +132,11 @@ function tag(c: Ctx, s: string, cx: number, y: number, fill: string): void {
  * A hold note. It is drawn as a thick track, so it can never be mistaken for a tap:
  * press on the head, keep the button down and ride the fish to the far end. The pips
  * are the half beats where the hold is checked. The part already ridden fills in.
+ *
+ * `leapIn` is set when the fish jumps at the end of this run (seconds until it does).
+ * Then the far end is orange with a closing ring: that is where you let go.
  */
-function drawRun(c: Ctx, n: Extract<Note, { kind: 'run' }>, b: number, started: boolean, ring: number, fish: P, following: boolean): void {
+function drawRun(c: Ctx, n: Extract<Note, { kind: 'run' }>, b: number, started: boolean, ring: number, fish: P, following: boolean, leapIn: number | null): void {
   const F = TUNING.fight;
   const active = b >= n.beat;
   const done = active ? Math.min(1, (b - n.beat) / (n.end - n.beat)) : 0;
@@ -155,11 +158,30 @@ function drawRun(c: Ctx, n: Extract<Note, { kind: 'run' }>, b: number, started: 
     const p = along(n.path, j / ticks);
     rect(c, Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2, COLORS.text);
   }
-  // The far end: where you may let go.
+  // The far end. Plain: the hold is over, nothing more to do. Orange: the fish jumps
+  // here, and the button has to come up as the ring closes.
   const endP = n.path[n.path.length - 1];
-  disc(c, endP.x, endP.y, TRACK + 1, COLORS.text);
-  disc(c, endP.x, endP.y, TRACK - 1, TRACK_FILL);
-  rect(c, Math.round(endP.x) - 1, Math.round(endP.y) - 1, 3, 3, COLORS.text);
+  const ex = Math.round(endP.x);
+  const ey = Math.round(endP.y);
+  const soon = leapIn !== null && b > n.end - 0.5; // the last half beat before the jump
+  if (leapIn === null) {
+    disc(c, ex, ey, TRACK + 1, COLORS.text);
+    disc(c, ex, ey, TRACK - 1, TRACK_FILL);
+    rect(c, ex - 1, ey - 1, 3, 3, COLORS.text);
+  } else {
+    disc(c, ex, ey, TRACK + 3, COLORS.jump);
+    disc(c, ex, ey, TRACK, TRACK_FILL);
+    // an arrow pointing up, out of the water
+    rect(c, ex, ey - 3, 1, 7, COLORS.jump);
+    rect(c, ex - 1, ey - 2, 3, 1, COLORS.jump);
+    rect(c, ex - 2, ey - 1, 5, 1, COLORS.jump);
+    if (leapIn > 0 && leapIn < F.approach) {
+      const rr = TRACK + 3 + (24 * leapIn) / F.approach;
+      circle(c, ex, ey, rr, COLORS.jump);
+      circle(c, ex, ey, rr + 1, COLORS.jump);
+    }
+    tag(c, 'LET GO', ex, Math.max(22, ey - TRACK - 17), COLORS.jump);
+  }
   // The head, until it has been pressed (or missed).
   const h = n.path[0];
   if (!started) {
@@ -179,6 +201,7 @@ function drawRun(c: Ctx, n: Extract<Note, { kind: 'run' }>, b: number, started: 
   circle(c, fish.x, fish.y, F.followRadius, edge);
   circle(c, fish.x, fish.y, F.followRadius + 1, edge);
   const y = Math.max(22, Math.round(fish.y) - F.followRadius - 14);
+  if (soon) return; // the LET GO tag at the end has the floor now
   if (following) tag(c, 'HOLD', fish.x, y, COLORS.run);
   else if (Math.floor(b * 4) % 2 === 0) tag(c, 'HOLD!', fish.x, y, COLORS.miss);
 }
@@ -201,11 +224,14 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
     const ring = F.noteRadius + 24 * k;
     if (n.kind === 'run') {
       if (b > n.end) continue;
-      drawRun(c, n, b, s.judged, until > 0 ? ring : 0, fish, look.following);
+      drawRun(c, n, b, s.judged, until > 0 ? ring : 0, fish, look.following, f.endsInJump(i) ? (n.end - b) * spb : null);
       continue;
     }
     if (s.judged) continue;
     if (n.kind === 'jump') {
+      // A jump is the orange end of the run before it, and is drawn with that run.
+      const before = f.notes[i - 1];
+      if (before && before.kind === 'run' && before.end === n.beat) continue;
       circle(c, n.x, n.y, F.noteRadius + 2, COLORS.jump);
       circle(c, n.x, n.y, F.noteRadius + 4, COLORS.jump);
       if (until > 0) circle(c, n.x, n.y, ring + 6, COLORS.jump);
@@ -233,8 +259,8 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
   let lift = 0;
   for (const n of f.notes) {
     if (n.kind !== 'jump') continue;
-    const d = Math.abs(b - n.beat);
-    if (d < 0.5) lift = Math.round(Math.cos(d * Math.PI) * 16);
+    const d = (b - n.beat) / 0.8; // it leaves the water on the beat and is back most of a beat later
+    if (d >= 0 && d < 1) lift = Math.round(Math.sin(d * Math.PI) * 18);
   }
   const at = { x: fish.x + look.pull.x, y: fish.y + look.pull.y - lift };
   if (lift > 0) disc(c, fish.x, fish.y, FISH_GIRTH[look.size], '#22465a');

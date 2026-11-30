@@ -109,8 +109,6 @@ export function kick(t: number, vol: number, dest?: AudioNode): void {
 const PENT = [440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
 const pent = (i: number): number => PENT[Math.max(0, Math.min(PENT.length - 1, i))];
 
-let held: { o: OscillatorNode; g: GainNode } | null = null;
-
 /** Short named effects used across scenes. */
 export const sfx = {
   click: () => tone(1500, now(), 0.02, 0.06, 'square'),
@@ -231,33 +229,13 @@ export const sfx = {
     if (perfect) tone(pent(i) * 2, now(), 0.04, 0.03, 'square');
   },
   miss: () => tone(140, now(), 0.12, 0.12, 'sawtooth'),
-  /** A note that sounds for as long as a hold is being held properly, and cuts out the moment it is not. */
-  holdTone: (on: boolean) => {
-    const c = audio();
-    if (on && !held) {
-      const o = c.createOscillator();
-      const g = c.createGain();
-      o.type = 'triangle';
-      o.frequency.value = 659.25;
-      g.gain.setValueAtTime(0.0001, c.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.06, c.currentTime + 0.03);
-      o.connect(g).connect(out());
-      o.start();
-      held = { o, g };
-    } else if (!on && held) {
-      const { o, g } = held;
-      held = null;
-      g.gain.cancelScheduledValues(c.currentTime);
-      g.gain.setTargetAtTime(0.0001, c.currentTime, 0.02);
-      o.stop(c.currentTime + 0.15);
-    }
-  },
   tick: (combo: number) => tone(pent(combo % 8) * 2, now(), 0.02, 0.04, 'triangle'),
   splash: () => hiss(now(), 0.3, 0.35, 1100),
   net: () => {
     hiss(now(), 0.25, 0.35, 1600);
     kick(now(), 0.6);
   },
-  landed: () => [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => tone(f, now() + 0.1 + i * 0.09, 0.16, 0.11, 'square')),
+  /** The catch jingle. `step` is a sixteenth note of the music, so it rings out in time. */
+  landed: (step = 0.09) => [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => tone(f, now() + (i + 2) * step, 0.16, 0.11, 'square')),
   escaped: () => [392, 329.63, 261.63].forEach((f, i) => tone(f, now() + i * 0.13, 0.18, 0.1, 'triangle')),
 };

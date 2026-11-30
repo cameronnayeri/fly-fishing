@@ -4,6 +4,7 @@ import { generatePattern, noteStart, type Note } from '../src/fight/patterns';
 import { beatTime } from '../src/core/clock';
 import { SPOTS } from '../src/data/river';
 import type { Size } from '../src/data/fish';
+import { TUNING } from '../src/tuning';
 
 const timing = { bpm: 110, beat0: 1 };
 const start = SPOTS[1];
@@ -28,7 +29,8 @@ function play(size: Size, seed: number, skill: 'perfect' | 'idle' | 'sloppy' | '
           f.press(t + offset, skill === 'lazyAim' ? cur : noteStart(n));
         }
       });
-      held = notes.some((n) => n.kind === 'run' && b >= n.beat && b <= n.end + 0.1);
+      // Hold every run to its end. If the fish jumps there, let go a quarter beat before.
+      held = notes.some((n, i) => n.kind === 'run' && b >= n.beat && b <= n.end + (f.endsInJump(i) ? -0.25 : 0.1));
     }
     f.tick(t + offset, cur, held);
   }
@@ -60,6 +62,43 @@ describe('fight', () => {
 
   it('the latency offset is respected', () => {
     expect(play('medium', 3, 'perfect', 0.06).state).toBe('landed');
+  });
+
+  it('a run into a jump: hold along it, let go as the fish leaps', () => {
+    const path = [
+      { x: 300, y: 200 },
+      { x: 340, y: 200 },
+    ];
+    const notes: Note[] = [
+      { kind: 'run', beat: 0, end: 2, path, n: 1 },
+      { kind: 'jump', beat: 2, x: 340, y: 200, n: 2 },
+    ];
+    /** Presses on the head, holds until `letGo` beats, and reports how it went. */
+    const ride = (letGo: number) => {
+      const f = new Fight(notes, timing, 0, 0, 0, path[0]);
+      f.press(beatTime(timing, 0), path[0]);
+      for (let t = 1; t < beatTime(timing, 4); t += 1 / 240) f.tick(t, f.fishAt(t), f.beat(t) < letGo);
+      const ev = f.drainEvents().map((e) => e.kind);
+      return { f, ev };
+    };
+    expect(notes.length && new Fight(notes, timing, 0, 0, 0, path[0]).endsInJump(0)).toBe(true);
+    // Let go a little early, right on the beat, or a hair late: all clean.
+    const lateOk = (TUNING.fight.releaseLate - 0.03) / (60 / timing.bpm);
+    for (const at of [1.7, 2, 2 + lateOk]) {
+      const { f, ev } = ride(at);
+      expect(ev).toContain('jumpOk');
+      expect(ev).not.toContain('tickMiss');
+      expect(f.state).toBe('landed');
+      expect(f.accuracy()).toBe(100);
+      expect(f.caught()).toBe(1);
+    }
+    // Still holding when the fish is in the air: the line comes tight.
+    const tight = ride(3);
+    expect(tight.ev).toContain('jumpMiss');
+    expect(tight.f.hold).toBeLessThan(TUNING.fight.hold.start);
+    expect(tight.f.combo).toBe(0);
+    // Letting go far too early drops the hold itself.
+    expect(ride(1.2).ev).toContain('tickMiss');
   });
 
   it('holding through a jump costs hook hold; letting go does not', () => {
