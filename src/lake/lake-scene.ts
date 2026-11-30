@@ -30,8 +30,8 @@ import { CastPhrase, type StrokeResult } from '../river/cast';
 import { onStrip, spook } from '../river/fish';
 import { beatPulse } from '../river/flow';
 import { driveBoat, forward, makeBoat, shove, towBoat, tug, tugDir, type Boat } from './boat';
-import { PulseBoost, SlingBoost, type BoostMode } from './boost';
-import { pitchFor } from './voice';
+import { SlingBoost, TripleBoost, type BoostMode } from './boost';
+import { pitchFor, tripleNotes } from './voice';
 import { buildCreature, buildShadow, type Creature } from './creature';
 import { makePondFish, stepPondFish, type PondFish } from './pondfish';
 import { persistPond, pond, tally } from './pond-save';
@@ -83,7 +83,7 @@ export class LakeScene implements Scene {
   controls = [
     'W / S  throttle and reverse',
     'SHIFT  boost, two kinds (B switches):',
-    '  PULSE: tap on every beat. Every 4th in a row is a NITRO',
+    '  TRIPLE: tap, tap, BOOST on three beats, rest one, repeat',
     '  SLING: hold to wind up, let go on a beat to launch',
     'A / D  steer',
     'Mouse  aim at the water',
@@ -117,10 +117,11 @@ export class LakeScene implements Scene {
 
   // cast and fishing
   private cast = new CastPhrase(music.timing, 0);
-  private pulse = new PulseBoost(music.timing, 0);
+  private triple = new TripleBoost(music.timing, 0);
   private sling = new SlingBoost(music.timing, 0);
   private boostMode: BoostMode = B.boostMode;
   private windTick = -1;
+  private reachCap: number = TUNING.pond.maxLine; // how far the cast under way may go
   private events: Press[] = [];
   private hopY = 0; // the boat off the water (a nitro, a launch, a monster landing on it)
   private hopV = 0;
@@ -221,15 +222,15 @@ export class LakeScene implements Scene {
     this.overTarget = 0;
     this.focus = { ...this.boat.pos };
     this.cast = new CastPhrase(music.timing, save.offset);
-    this.pulse = new PulseBoost(music.timing, save.offset);
+    this.triple = new TripleBoost(music.timing, save.offset);
     this.sling = new SlingBoost(music.timing, save.offset);
     try {
-      const m = window.localStorage.getItem('pond.boostMode');
-      if (m === 'pulse' || m === 'sling') this.boostMode = m;
+      const m = window.localStorage.getItem('pond.boost');
+      if (m === 'triple' || m === 'sling') this.boostMode = m;
     } catch {
       // no storage: the default from tuning stands
     }
-    if (params.boost === 'pulse' || params.boost === 'sling') this.boostMode = params.boost;
+    if (params.boost === 'triple' || params.boost === 'sling') this.boostMode = params.boost;
     this.toast = null;
     this.quickStreak = 0;
     this.hopY = 0;
@@ -282,10 +283,10 @@ export class LakeScene implements Scene {
     const t = now();
     if (!music.playing) music.start();
     this.cast.timing = music.timing;
-    this.pulse.timing = music.timing;
+    this.triple.timing = music.timing;
     this.sling.timing = music.timing;
     if (this.mode !== 'drive') {
-      this.pulse.reset();
+      this.triple.reset();
       this.sling.reset();
     }
     // An ordinary catch is shown off for a moment, then goes back over the side by itself.
@@ -382,6 +383,11 @@ export class LakeScene implements Scene {
     return (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (input.isDown('KeyS', 'ArrowDown') ? 1 : 0);
   }
 
+  /** How far a cast made right now, from the water, could reach. */
+  private farReach(): number {
+    return Math.min(TUNING.pond.maxLineFar, Math.max(TUNING.pond.maxLine, this.lineLen + TUNING.pond.recastExtra));
+  }
+
   private castDist(): number {
     return dist(this.boat.pos, this.target);
   }
@@ -398,7 +404,10 @@ export class LakeScene implements Scene {
     }
     const d = dist(this.boat.pos, aim) || 1;
     const u = unit(this.boat.pos, aim);
-    const reach = clamp(d, TUNING.pond.minLine, TUNING.pond.maxLine);
+    // With the line already out, the next cast can go farther than the line that is out.
+    const cap = this.mode === 'fish' ? this.farReach() : this.reachCap;
+    // Pointing above the horizon means "as far as it goes", in that direction.
+    const reach = hit ? clamp(d, TUNING.pond.minLine, cap) : cap;
     this.target = { x: this.boat.pos.x + u.x * reach, y: this.boat.pos.y + u.y * reach };
     this.targetOk = inLake(this.target, 3);
   }
@@ -410,19 +419,19 @@ export class LakeScene implements Scene {
     // The boost is played. There are two versions; B switches between them.
     for (const p of this.events) {
       if (p.type !== 'down' || p.key !== 'KeyB') continue;
-      this.boostMode = this.boostMode === 'pulse' ? 'sling' : 'pulse';
-      this.pulse.reset();
+      this.boostMode = this.boostMode === 'triple' ? 'sling' : 'triple';
+      this.triple.reset();
       this.sling.reset();
       try {
-        window.localStorage.setItem('pond.boostMode', this.boostMode);
+        window.localStorage.setItem('pond.boost', this.boostMode);
       } catch {
         // no storage: it lasts until you leave
       }
       sfx.click();
-      this.say(this.boostMode === 'pulse' ? 'BOOST: PULSE. Hold W and tap SHIFT on every beat.' : 'BOOST: SLING. Hold W, hold SHIFT to wind up, let go on a beat.', t, 4);
+      this.say(this.boostMode === 'triple' ? 'BOOST: TRIPLE. Hold W, tap SHIFT on three beats in a row, rest one, go again.' : 'BOOST: SLING. Hold W, hold SHIFT to wind up, let go on a beat.', t, 4);
     }
     if (this.throttle() <= 0) {
-      this.pulse.reset();
+      this.triple.reset();
       this.sling.reset();
     }
     {
@@ -441,16 +450,31 @@ export class LakeScene implements Scene {
           if (p.type === 'down') this.say('Hold W first, then SHIFT to boost.', t, 2);
           continue;
         }
-        if (this.boostMode === 'pulse') {
+        if (this.boostMode === 'triple') {
           if (p.type !== 'down') continue;
-          const r = this.pulse.press(p.time);
+          const r = this.triple.press(p.time);
           if (!r) continue;
           if (r.j === 'miss') {
             fizzle('sputter');
             continue;
           }
-          shove(this.boat, this.pulse.kick());
-          this.boostFx(r.chain, r.nitro, r.nitro ? 'NITRO' : `x${r.chain}`, JCOLOR[r.j]);
+          shove(this.boat, this.triple.kick(r));
+          // The triple spells out the chord the music is on, one note at a time, and
+          // every triple in a streak starts a step higher. The boost rings the whole chord.
+          const notes = tripleNotes(r.beat, r.streak);
+          const when = beatTime(music.timing, r.beat);
+          sfx.pluck([notes[r.step - 1]], 0.13, when);
+          if (r.step === 3) {
+            sfx.pluck([notes[0], notes[1], notes[2] * 2], 0.07, when);
+            sfx.rush();
+            const top = r.streak >= B.tripleCap;
+            this.boostFx(8 + r.streak * 2, true, top ? 'MAX BOOST' : r.streak > 1 ? `BOOST x${r.streak}` : 'BOOST', top ? COLORS.perfect : JCOLOR[r.j]);
+          } else {
+            // The two hops before it: a small one, then a bigger one.
+            this.hopV = B.hop * (r.step === 1 ? 0.3 : 0.5);
+            this.hopY = 0.01;
+            this.boostFx(r.step * 2, false, r.step === 1 ? 'one' : 'two', JCOLOR[r.j]);
+          }
         } else if (p.type === 'down') {
           this.sling.down(p.time);
           this.windTick = -1;
@@ -465,7 +489,7 @@ export class LakeScene implements Scene {
           this.boostFx(r.power * 3 + r.streak, r.power >= 3, r.streak > 1 ? `LAUNCH x${r.streak}` : 'LAUNCH', JCOLOR[r.j]);
         }
       }
-      if (this.boostMode === 'pulse' && this.pulse.tick(t)) fx.word(at.x, at.y, this.pulse.chain === 0 ? 'chain lost' : 'slipping', COLORS.dim, { dur: 0.4 });
+      if (this.boostMode === 'triple' && this.triple.tick(t)) fx.word(at.x, at.y, 'lost the beat', COLORS.dim, { dur: 0.5 });
       // Winding up: the stern digs in and the spray builds, with a click on every beat held.
       if (this.sling.charging) {
         const held = this.sling.held(t);
@@ -477,7 +501,7 @@ export class LakeScene implements Scene {
         }
       }
     }
-    if (driveBoat(this.boat, this.throttle(), steer, dt, surge, 0, 0, this.boostMode === 'pulse' ? B.pulseCoast : B.slingCoast)) {      sfx.stamp();
+    if (driveBoat(this.boat, this.throttle(), steer, dt, surge, 0, 0, this.boostMode === 'triple' ? B.tripleCoast : B.slingCoast)) {      sfx.stamp();
       shake(2, 0.2);
       const s = this.world.project(this.boat.pos, 30);
       fx.word(s.x, s.y, 'BONK', COLORS.accent, { dur: 0.5 });
@@ -507,7 +531,7 @@ export class LakeScene implements Scene {
     const stern = { x: this.boat.pos.x - f.x * 24, y: this.boat.pos.y - f.y * 24 };
     const at = this.headPos();
     const size = Math.min(12, n);
-    sfx.pump(n % 8);
+    if (this.boostMode === 'sling') sfx.pump(n % 8);
     shake(1 + size * 0.2 + (big ? 2 : 0), 0.15);
     this.world.splash(stern, 0.8 + size * 0.14 + (big ? 1 : 0));
     this.world.spray(stern, 10 + size * 3, 40, 150 + size * 12, { x: -f.x * (90 + size * 10), y: -f.y * (90 + size * 10) }, 3);
@@ -555,6 +579,7 @@ export class LakeScene implements Scene {
 
   private toDrive(line: number = C.startLine): void {
     this.mode = 'drive';
+    this.reachCap = TUNING.pond.maxLine;
     this.cast.reset(line);
     this.flyPos = null;
     this.stroke = null;
@@ -678,7 +703,9 @@ export class LakeScene implements Scene {
       else if (p.key === 'Mouse0') {
         // Pick up straight into the next back cast, keeping the line that is out.
         const keep = this.lineLen;
+        const far = this.farReach();
         this.toDrive(keep);
+        this.reachCap = far;
         this.onStroke(this.cast.press(p.time, this.castDist()), t);
         return;
       } else if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(p.key)) {
@@ -799,7 +826,7 @@ export class LakeScene implements Scene {
       // Each kind has its own rhythm to learn. A big one fights for a second bar.
       const big = cm >= sp.cm[0] + (sp.cm[1] - sp.cm[0]) * TUNING.quick.bigAt;
       const bar = sp.yank ?? [0, 1, 2];
-      this.quick = new QuickReel(music.timing, save.offset, this.strikeBeat + 1, GRADE, big ? [...bar, ...bar.map((b) => b + 4)] : bar);
+      this.quick = new QuickReel(music.timing, save.offset, this.strikeBeat + TUNING.quick.startBeats, GRADE, big ? [...bar, ...bar.map((b) => b + 4)] : bar);
       this.hopCount = 0;
       this.fishHop = null;
       if (big) this.big('A BIG ONE', t);
@@ -1564,15 +1591,16 @@ export class LakeScene implements Scene {
     this.drawLine(c, t);
 
     // Aiming: a mark on the water, and a ring that closes on it with every beat.
-    if (!overhead && (this.mode === 'drive' || this.mode === 'cast')) {
+    if (!overhead && (this.mode === 'drive' || this.mode === 'cast' || this.mode === 'fish')) {
       const s = this.world.project(this.target);
       const slow = Math.abs(this.boat.speed) <= B.castSpeed;
-      const live = this.targetOk && (slow || this.mode === 'cast');
+      const live = this.targetOk && (slow || this.mode !== 'drive');
       if (s.ok && (this.mode === 'cast' || Math.abs(this.boat.speed) < B.maxSpeed * 0.6)) {
         const col = live ? COLORS.accent : COLORS.dim;
         circle(c, s.x, s.y, 5, col);
         rect(c, Math.round(s.x), Math.round(s.y), 1, 1, col);
-        if (live) circle(c, s.x, s.y, 5 + 16 * (1 - phase), this.cast.willDeliver(this.castDist()) ? COLORS.perfect : COLORS.ring);
+        if (this.mode === 'fish') textC(c, 'click: cast here', s.x, s.y - 16, COLORS.dim);
+        else if (live) circle(c, s.x, s.y, 5 + 16 * (1 - phase), this.cast.willDeliver(this.castDist()) ? COLORS.perfect : COLORS.ring);
         if (this.mode === 'cast') {
           const left = this.cast.strokesLeft(this.castDist());
           textC(c, this.cast.willDeliver(this.castDist()) ? 'LAY IT DOWN' : `${left} more`, s.x, s.y - 22, COLORS.text);
@@ -1703,12 +1731,15 @@ export class LakeScene implements Scene {
       if (this.mode === 'drive') {
         // The boost. PULSE shows the chain and a ring that closes on each beat; SLING shows the wind-up.
         const ph = this.beatNow - Math.floor(this.beatNow);
-        if (this.boostMode === 'pulse') {
-          const n = this.pulse.chain;
-          text(c, 'PULSE', 6, H - 10, n > 0 ? COLORS.text : COLORS.dim);
-          for (let i = 0; i < B.nitroEvery; i++) rect(c, 38 + i * 9, H - 10, 7, 6, n > 0 && i <= (n - 1) % B.nitroEvery ? (i === B.nitroEvery - 1 ? COLORS.perfect : COLORS.accent) : '#15161a');
-          circle(c, 84, H - 7, 2 + Math.round(5 * (1 - ph)), ph < 0.12 ? COLORS.text : COLORS.dim);
-          text(c, n > 0 ? `x${n}` : 'tap SHIFT on the beat', 96, H - 10, n > 0 ? COLORS.accent : COLORS.dim);
+        if (this.boostMode === 'triple') {
+          // Three pips for the taps and a gap for the rest; the bars above are the streak.
+          const tb = this.triple;
+          const resting = tb.locked(now());
+          text(c, 'TRIPLE', 6, H - 10, tb.step > 0 || tb.streak > 0 ? COLORS.text : COLORS.dim);
+          for (let i = 0; i < 3; i++) rect(c, 42 + i * 9, H - 10, 7, 6, resting || i < tb.step ? (i === 2 ? COLORS.perfect : COLORS.accent) : '#15161a');
+          for (let i = 0; i < B.tripleCap; i++) rect(c, 42 + i * 7, H - 14, 5, 2, i < tb.streak ? COLORS.perfect : '#15161a');
+          circle(c, 80, H - 7, 2 + Math.round(5 * (1 - ph)), ph < 0.12 ? COLORS.text : COLORS.dim);
+          text(c, resting ? 'rest' : tb.step === 0 && tb.streak === 0 ? 'SHIFT on 3 beats in a row' : tb.step === 2 ? 'BOOST!' : '', 92, H - 10, resting ? COLORS.dim : COLORS.accent);
         } else {
           const held = this.sling.held(now());
           text(c, 'SLING', 6, H - 10, this.sling.charging ? COLORS.text : COLORS.dim);
@@ -1722,7 +1753,7 @@ export class LakeScene implements Scene {
     let prompt = '';
     if (t < this.hintUntil) prompt = this.hint;
     else if (this.mode === 'cast') prompt = 'CLICK on every beat. SPACE between clicks hauls.';
-    else if (this.mode === 'fish') prompt = 'SPACE on the beat strips. CLICK casts again. W drives off.';
+    else if (this.mode === 'fish') prompt = 'SPACE on the beat strips. CLICK casts again, and farther if you aim farther. W drives off.';
     if (this.mode === 'strike') prompt = 'Set the hook: CLICK on the beat the ring closes!';
     else if (this.mode === 'quick') prompt = 'CLICK as each dot reaches the fish. Every kind has its own rhythm.';
     else if (this.mode === 'fight' && this.fight && pond.catches.filter((x) => POND[x.species]?.fight).length < 3) {
@@ -1812,7 +1843,11 @@ export class LakeScene implements Scene {
     }
     if (this.botMode === 'drive' || this.botMode === 'boost') {
       if (!input.isDown('KeyW')) input.press('KeyW', t);
-      if (this.botMode === 'boost' && this.boostMode === 'pulse') onBeat('boost', (due) => tap('ShiftLeft', due));
+      // The triple bot taps three beats and rests one, round and round.
+      if (this.botMode === 'boost' && this.boostMode === 'triple')
+        onBeat('boost', (due) => {
+          if (Math.round(beatAt(music.timing, due - off)) % 4 !== 0) tap('ShiftLeft', due);
+        });
       // The sling bot winds up for two beats and lets go on the beat, over and over.
       if (this.botMode === 'boost' && this.boostMode === 'sling')
         onBeat('sling', (due) => {
@@ -1857,7 +1892,7 @@ export class LakeScene implements Scene {
     return {
       mode: this.mode,
       view: this.over,
-      boat: { x: this.boat.pos.x, y: this.boat.pos.y, heading: this.boat.heading, speed: this.boat.speed, inLake: inLake(this.boat.pos, B.radius - 0.5), boost: this.boostMode, chain: this.pulse.chain, streak: this.sling.streak, boosting: this.boat.boosting },
+      boat: { x: this.boat.pos.x, y: this.boat.pos.y, heading: this.boat.heading, speed: this.boat.speed, inLake: inLake(this.boat.pos, B.radius - 0.5), boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak, boosting: this.boat.boosting },
       net: this.net,
       trophy: !!this.trophy || !!this.tossed,
       line: this.lineLen,

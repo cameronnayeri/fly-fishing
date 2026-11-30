@@ -122,14 +122,16 @@ export const TUNING = {
     castDrag: 3.5, // extra drag while you are casting or fishing, so it settles
     surge: 0.45, // how much the throttle pulses with the beat (0 = steady)
     bob: 1.6, // units the boat dips on each beat
-    boostMode: 'pulse' as 'pulse' | 'sling', // which boost you start with (B switches in the game). See src/lake/boost.ts
+    boostMode: 'triple' as 'triple' | 'sling', // which boost you start with (B switches in the game). See src/lake/boost.ts
     boostLevels: 4, // (older gear model, kept for its tests)
     boostSpeed: 470, // the fastest any boost can make the boat go
     boostAccel: 3, // (older gear model)
-    boostKick: 85, // PULSE: speed added by a tap on the beat, before the chain grows it
-    nitroEvery: 4, // PULSE: every this many taps in a row is a nitro
-    nitro: 1.8, // PULSE: how many times bigger a nitro surge is
-    pulseCoast: 1.25, // PULSE: how quickly a surge fades (per second). Lower = smoother and faster overall
+    boostKick: 85, // (older gear model)
+    tripleHop: [45, 75], // TRIPLE: speed added by the first and second taps
+    tripleBoost: 210, // TRIPLE: speed added by the third tap, the boost
+    tripleGrow: 0.15, // TRIPLE: each triple in a row is this much bigger than the first (0.15 = 15% per step)
+    tripleCap: 4, // TRIPLE: the streak stops growing here. Four triples is once round the music's four chords
+    tripleCoast: 0.6, // TRIPLE: how quickly the speed fades between boosts (per second)
     slingMax: 4, // SLING: the most beats you can wind up
     slingBase: 60, // SLING: speed of the weakest launch, on top of
     slingPer: 80, // SLING: this much per beat wound up
@@ -176,13 +178,16 @@ export const TUNING = {
     shadowScale: 1.6, // how much bigger than life the shadows are drawn, so they read from the boat
     showScale: { common: 3, rare: 2.3, monster: 2.8 }, // how much bigger than life a hooked creature is drawn
     minLine: 55, // the shortest cast
-    maxLine: 165, // the longest cast (about half the first build)
+    maxLine: 165, // the longest first cast (about half the first build)
+    recastExtra: 110, // casting again with the line already on the water reaches this much farther than the line that is out
+    maxLineFar: 340, // and this is as far as recasts can take it
     swingSpeed: 430, // px per second the fight assumes you can move the mouse (higher = bigger swings between notes)
     swingMin: 95, // px: a swing crosses to the other side of the boat by at least this much
     noteScale: 1.6, // how much bigger than the river's the fight notes are, to suit the big swings
   },
 
   quick: {
+    startBeats: 3, // beats between setting the hook and the first click of the fish's rhythm
     beats: 3, // (fallback) clicks to land a fish that has no rhythm of its own in data/pond.ts
     bigAt: 0.7, // a fish in the top part of its size range fights for a second bar
     toast: 2.6, // seconds the little catch banner stays up

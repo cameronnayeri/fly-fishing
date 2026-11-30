@@ -23,16 +23,16 @@ const state = (p) => p.evaluate(() => window.__game.lake.debug());
 
 // The boost, both versions.
 {
-  const p = await open(b, '?scene=pond&seed=3&bot=boost&boost=pulse');
+  const p = await open(b, '?scene=pond&seed=3&bot=boost&boost=triple');
   let top = 0;
-  let chain = 0;
-  for (let i = 0; i < 44; i++) {
+  let triples = 0;
+  for (let i = 0; i < 70; i++) {
     await sleep(150);
     const d = await state(p);
     top = Math.max(top, d.boat.speed);
-    chain = Math.max(chain, d.boat.chain);
+    triples = Math.max(triples, d.boat.triples);
   }
-  check(chain >= 8, `PULSE: tapping SHIFT on every beat keeps the chain climbing (x${chain})`);
+  check(triples === 4, `TRIPLE: tap, tap, boost, rest, over and over, builds the streak to its cap (x${triples})`);
   check(top > 300, `and the boat goes more than twice as fast (top speed ${Math.round(top)})`);
   check((await state(p)).boat.inLake, 'still on the water');
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
@@ -51,6 +51,60 @@ const state = (p) => p.evaluate(() => window.__game.lake.debug());
   check(streak >= 3, `SLING: winding up and letting go on the beat, back to back, builds a streak (x${streak})`);
   check(top > 300, `and launches the boat (top speed ${Math.round(top)})`);
   check((await state(p)).boat.inLake, 'still on the water');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
+// Casting again with the line already on the water reaches farther.
+{
+  const p = await open(b, '?scene=pond&seed=3&near=7&species=pike');
+  /** One click stamped exactly on the next beat, through the same input path as a real one. */
+  const clickOnBeat = () =>
+    p.evaluate(
+      () =>
+        new Promise((res) => {
+          const g = window.__game;
+          const tm = g.music.timing;
+          const spb = 60 / tm.bpm;
+          const due = tm.beat0 + Math.ceil((g.now() - tm.beat0) / spb + 0.15) * spb;
+          const tick = () => {
+            if (g.now() < due - 0.004) return requestAnimationFrame(tick);
+            g.input.press('Mouse0', due);
+            setTimeout(() => {
+              g.input.release('Mouse0', g.now());
+              res();
+            }, 40);
+          };
+          tick();
+        }),
+    );
+  const reach = (d) => Math.hypot(d.target.x - d.boat.x, d.target.y - d.boat.y);
+  await p.mouse.move(720, 40); // aim as far as it will let you
+  await sleep(1500);
+  const firstAim = reach(await state(p));
+  /** Clicks on the beat until the fly is down, never clicking while the line is still in the air on its way. */
+  const castOnce = async () => {
+    let clicked = false;
+    for (let i = 0; i < 60; i++) {
+      const d = await state(p);
+      if (clicked && d.mode === 'fish') return d;
+      if (d.mode === 'shoot') await sleep(60);
+      else {
+        await clickOnBeat();
+        clicked = true;
+        await sleep(120);
+      }
+    }
+    return state(p);
+  };
+  const one = await castOnce();
+  check(one.mode === 'fish' && one.line > 120 && one.line <= 190, `the first cast goes as far as a first cast can (${Math.round(one.line)})`);
+  await p.mouse.move(721, 40);
+  await sleep(300);
+  const secondAim = reach(await state(p));
+  check(secondAim > firstAim + 60, `with the line on the water the aim reaches farther (${Math.round(firstAim)} then ${Math.round(secondAim)})`);
+  const two = await castOnce();
+  check(two.mode === 'fish' && two.line > one.line + 60, `and the recast lands farther out (${Math.round(two.line)})`);
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
   await p.close();
 }

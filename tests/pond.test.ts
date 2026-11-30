@@ -7,8 +7,8 @@ import { PHRASES } from '../src/data/fish';
 import { POND, POND_ORDER } from '../src/data/pond';
 import { generatePattern, noteEnd, noteEndBeat, noteStart } from '../src/fight/patterns';
 import { boostKick, driveBoat, makeBoat, shove, topSpeed, towBoat, tug, tugDir } from '../src/lake/boat';
-import { PulseBoost, SlingBoost } from '../src/lake/boost';
-import { ladder, pitchFor } from '../src/lake/voice';
+import { SlingBoost, TripleBoost } from '../src/lake/boost';
+import { ladder, pitchFor, tripleNotes } from '../src/lake/voice';
 import { makePondFish, orbitRadius, stepPondFish } from '../src/lake/pondfish';
 import { loadPond, POND_KEY, tally, writePond } from '../src/lake/pond-save';
 import { QuickReel } from '../src/lake/quick';
@@ -185,57 +185,105 @@ describe('the boost is a rhythm game, two ways', () => {
   const timing = { bpm: 110, beat0: 1 };
   const at = (b: number) => beatTime(timing, b);
 
-  it('PULSE: every tap on the beat adds to a chain with no top, and every fourth is a nitro', () => {
-    const c = new PulseBoost(timing, 0);
+  it('TRIPLE: tap, tap, BOOST on three beats in a row; the third is the big one', () => {
+    const c = new TripleBoost(timing, 0);
+    const a = c.press(at(9) + 0.01)!;
+    const b2 = c.press(at(10) - 0.01)!;
+    const b3 = c.press(at(11))!;
+    expect([a.step, b2.step, b3.step]).toEqual([1, 2, 3]);
+    expect([a.streak, b2.streak, b3.streak]).toEqual([1, 1, 1]);
+    expect(c.kick(a)).toBeLessThan(c.kick(b2));
+    expect(c.kick(b2) * 2).toBeLessThan(c.kick(b3));
+  });
+
+  it('TRIPLE: the boost takes the next beat, and you come straight back in on the one after', () => {
+    const c = new TripleBoost(timing, 0);
+    for (const b of [9, 10, 11]) c.press(at(b));
+    expect(c.locked(at(12))).toBe(true);
+    expect(c.press(at(12))).toBeNull(); // the rest: a tap here does nothing, and costs nothing
+    expect(c.streak).toBe(1);
+    expect(c.locked(at(13))).toBe(false);
+    const again = c.press(at(13))!;
+    expect(again.step).toBe(1);
+    expect(again.streak).toBe(2);
+  });
+
+  it('TRIPLE: triples back to back build a streak, each boost bigger, up to the cap', () => {
+    const c = new TripleBoost(timing, 0);
     let last = 0;
-    for (let i = 1; i <= 12; i++) {
-      const r = c.press(at(7 + i) + 0.01)!;
-      expect(r.j).toBe('perfect');
-      expect(r.chain).toBe(i);
-      expect(r.nitro).toBe(i % B.nitroEvery === 0);
-      const k = c.kick();
-      if (r.nitro) expect(k).toBeGreaterThan(last * 1.4);
-      else if (i > 1 && i <= 10 && (i - 1) % B.nitroEvery !== 0) expect(k).toBeGreaterThan(last);
+    for (let n = 1; n <= B.tripleCap + 2; n++) {
+      const base = 5 + n * 4;
+      c.press(at(base));
+      c.press(at(base + 1));
+      const r = c.press(at(base + 2))!;
+      expect(r.step).toBe(3);
+      expect(r.streak).toBe(Math.min(B.tripleCap, n));
+      const k = c.kick(r);
+      if (n <= B.tripleCap) expect(k).toBeGreaterThan(last * 1.05);
+      else expect(k).toBe(last);
       last = k;
-      for (let t = at(7 + i) + 0.02; t < at(8 + i) - 0.02; t += 1 / 120) expect(c.tick(t)).toBe(false);
+      for (let t = at(base + 2) + 0.02; t < at(base + 4) - 0.02; t += 1 / 120) expect(c.tick(t)).toBe(false);
     }
   });
 
-  it('PULSE: a double tap does nothing, a skipped beat halves the chain, an off-beat tap ends it', () => {
-    const c = new PulseBoost(timing, 0);
-    c.press(at(8));
-    expect(c.press(at(8) + 0.03)).toBeNull();
-    for (let i = 1; i < 8; i++) c.press(at(8 + i));
-    expect(c.chain).toBe(8);
-    let drops = 0;
-    for (let t = at(15); t < at(16.5); t += 1 / 120) if (c.tick(t)) drops++;
-    expect(drops).toBe(1);
-    expect(c.chain).toBe(4);
-    expect(c.press(at(17.5))!.j).toBe('miss');
-    expect(c.chain).toBe(0);
+  it('TRIPLE: a skipped beat, a late return or a tap off the beat loses it', () => {
+    const c = new TripleBoost(timing, 0);
+    c.press(at(9));
+    let dropped = false;
+    for (let t = at(9); t < at(11); t += 1 / 120) dropped ||= c.tick(t);
+    expect(dropped).toBe(true);
+    expect(c.step).toBe(0);
+    // A finished triple, then coming back a beat late: the streak starts over.
+    for (const b of [13, 14, 15]) c.press(at(b));
+    expect(c.streak).toBe(1);
+    for (let t = at(15); t < at(18); t += 1 / 120) c.tick(t);
+    expect(c.streak).toBe(0);
+    expect(c.press(at(18))!.streak).toBe(1);
+    // Off the beat.
+    expect(c.press(at(19.5))!.j).toBe('miss');
+    expect(c.step).toBe(0);
+    expect(c.streak).toBe(0);
   });
 
-  it('PULSE: tapping every beat keeps the boat well above cruising, surging on each tap', () => {
-    const lane = clearLane(2400);
+  it('TRIPLE: chained, the boat stays well above cruising and gets faster with the streak', () => {
+    const lane = clearLane(2500);
     const b = makeBoat(lane.pos, lane.heading);
     b.speed = B.maxSpeed;
-    const c = new PulseBoost(timing, 0);
+    const c = new TripleBoost(timing, 0);
     const spb = 60 / timing.bpm;
+    const peaks: number[] = [];
     let low = 999;
-    let high = 0;
-    for (let beat = 0; beat < 12; beat++) {
-      c.press(at(8 + beat));
-      const before = b.speed;
-      shove(b, c.kick());
-      expect(b.speed).toBeGreaterThan(before + 40);
-      for (let i = 0; i < Math.round(spb * 60); i++) driveBoat(b, 1, 0, dt, 1, 0, 0, B.pulseCoast);
-      if (beat >= 6) {
-        low = Math.min(low, b.speed);
-        high = Math.max(high, b.speed);
+    for (let beat = 0; beat < 16; beat++) {
+      if (beat % 4 !== 3) {
+        const r = c.press(at(9 + beat))!;
+        shove(b, c.kick(r));
+        if (r.step === 3) peaks.push(b.speed);
+      }
+      for (let i = 0; i < Math.round(spb * 60); i++) driveBoat(b, 1, 0, dt, 1, 0, 0, B.tripleCoast);
+      if (beat >= 4) low = Math.min(low, b.speed);
+    }
+    expect(peaks.length).toBe(4);
+    expect(peaks[1]).toBeGreaterThan(peaks[0]);
+    expect(peaks[0]).toBeGreaterThan(B.maxSpeed * 2);
+    expect(low).toBeGreaterThan(B.maxSpeed * 1.4);
+    expect(Math.max(...peaks)).toBeLessThanOrEqual(B.boostSpeed);
+  });
+
+  it('TRIPLE: the three taps spell the chord of the bar going up, a step higher each triple', () => {
+    const chords = [[9, 0, 4], [5, 9, 0], [0, 4, 7], [7, 11, 2]];
+    const midi = (f: number) => Math.round(69 + 12 * Math.log2(f / 440));
+    for (let bar = 0; bar < 4; bar++) {
+      let first = 0;
+      for (let streak = 1; streak <= B.tripleCap; streak++) {
+        const n = tripleNotes(bar * 4 + 1, streak).map(midi);
+        expect(n.length).toBe(3);
+        for (const m of n) expect(chords[bar]).toContain(m % 12);
+        expect(n[1]).toBeGreaterThan(n[0]);
+        expect(n[2]).toBeGreaterThan(n[1]);
+        expect(n[0]).toBeGreaterThan(first);
+        first = n[0];
       }
     }
-    expect(low).toBeGreaterThan(B.maxSpeed * 1.5);
-    expect(high).toBeLessThanOrEqual(B.boostSpeed);
   });
 
   it('SLING: wind up for whole beats, let go on the beat; longer is stronger, off the beat fizzles', () => {

@@ -38,3 +38,15 @@ export function pitchFor(x: number, absBeat: number, voice: Voice): { midi: numb
   const h = Math.max(0, Math.min(l.length - 1, i + voice.harmony));
   return { midi: l[i], harmonyMidi: l[h], freq: hz(l[i]), harmony: hz(l[h]) };
 }
+
+/**
+ * The three notes of a boost triple: the chord of the bar the music is on, played one
+ * note at a time going up. Each triple in a streak starts one chord tone higher than
+ * the last, so a streak climbs through the chords as the loop moves through them.
+ * `streak` is 1 for the first triple. Returns hertz for taps one, two and three.
+ */
+export function tripleNotes(absBeat: number, streak: number): number[] {
+  const l = ladder(Math.floor(absBeat / 4), 4);
+  const base = Math.max(0, Math.min(l.length - 3, streak - 1));
+  return [l[base], l[base + 1], l[base + 2]].map(hz);
+}

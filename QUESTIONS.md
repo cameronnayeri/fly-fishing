@@ -59,4 +59,10 @@ Open questions, each with the reading I picked so the build could keep going.
     you win by mashing on the beat. Pick one and it becomes a task.
 22. **Ordinary fish have no card any more.** You only see the full card for rare
     catches. The log still records everything.
+23. **The triple starts on any beat** ("the theoretical two"). The other way is to
+    tie it to the bar, so the boost always lands on beat four and the rest on the one.
+24. **The streak caps at four,** once round the four chords. Twelve would be three
+    times round, climbing an octave; say if four runs out too soon.
+25. **Recasting: "a further distance" is 110 past the line that is out,** up to about
+    twice a first cast. A first cast is still capped where it was.
 

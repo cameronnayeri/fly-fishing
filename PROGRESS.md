@@ -1,30 +1,27 @@
 # Progress log
 
-## For Cameron (GATE 1 again: the fourth Pond Monsters build is ready to play)
+## For Cameron (GATE 1 again: the fifth Pond Monsters build is ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls, **ESC** goes back to the menu,
 **M** mutes. If you have not calibrated on this computer, do "Calibrate timing" first.
 
 **What changed since the build you played**
-- **Ordinary fish each have their own rhythm.** Bluegill is four on the floor, perch has
-  a double in the middle, pumpkinseed gallops. The dots slide in to the fish from the
-  right; click as each one gets there. Every heave skips the fish across the water at
-  you. A big one of its kind fights for a second bar.
-- **No card for ordinary fish.** A banner at the top, the fish goes back over the side
-  by itself, and you are already fishing again. It calls out a clean catch and how
-  many you have landed in a row.
-- **Rare fights are longer and have three rounds.** ROUND 2 and FINAL ROUND: each time
-  the creature is bigger, pulls harder, jumps higher, the picture pumps harder, the
-  water turns, and the patterns get busier. On the last note it is launched and comes
-  down on the boat exactly one beat later.
-- **Two boosts. B switches between them while you drive.**
-  - **PULSE:** hold W, tap SHIFT on every beat. Each tap is its own surge that fades
-    before the next one, so you feel every one. The chain never tops out, and every
-    fourth tap in a row is a NITRO that lifts the boat out of the water.
-  - **SLING:** hold W, hold SHIFT to wind up (the pips fill, one per beat), let go on a
-    beat to launch. Longer wind-up, bigger launch. Start winding again straight away
-    and the launches build a streak.
+- **The boost is a triple.** Hold W and tap SHIFT on three beats in a row: a hop, a
+  bigger hop, BOOST. The boost takes the next beat (taps then do nothing), and you come
+  straight back in on the beat after: "two, three, four, rest". It starts on whatever
+  beat you start it on.
+- **Triples in a row build a streak** of up to four, each boost a bit bigger (15% a
+  step). Four is once round the music's four chords. The bars over the pips show it.
+- **The taps play a chord.** One note per tap, going up, on whatever chord the music is
+  on in that bar; the boost rings the whole chord. Each triple in a streak starts a
+  step higher.
+- **The small-fish rhythm starts later** after the hook: three beats instead of one.
+- **Recasting reaches farther.** With the fly on the water, aim farther and click: the
+  cast goes up to 110 past the line that is out, to about twice a first cast.
+- **Fixed:** aiming above the horizon used to give you the shortest cast. It now
+  means "as far as it goes".
+- SLING is still there on B.
 
 **The loop**
 - **W / S** throttle and reverse, **A / D** steer, **SHIFT** boosts (two kinds, **B** switches). The boat has weight.
@@ -62,9 +59,12 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 **Feel knobs** (all in `src/tuning.ts`, each with a one-line note)
 - `boat.accel` (170), `boat.maxSpeed` (130), `boat.drag` (1.1), `boat.turn` (1.7).
 - `juice.amount` (2): how exaggerated everything is. 1 is the first build.
-- `boat.boostMode` ('pulse' or 'sling'): which boost you start with.
-- PULSE: `boat.boostKick` (85, each surge), `boat.pulseCoast` (1.25, how fast a surge
-  fades; lower is smoother), `boat.nitroEvery` (4), `boat.nitro` (1.8).
+- `boat.boostMode` ('triple' or 'sling'): which boost you start with.
+- TRIPLE: `boat.tripleHop` (45 and 75, the two hops), `boat.tripleBoost` (210, the
+  boost), `boat.tripleGrow` (0.15, how much bigger each triple in a row is),
+  `boat.tripleCap` (4), `boat.tripleCoast` (0.6, how fast speed fades between boosts).
+- `quick.startBeats` (3): beats from the hook to the first click of a small fish.
+- `pond.recastExtra` (110) and `pond.maxLineFar` (340): how much farther a recast goes.
 - SLING: `boat.slingBase` (60) plus `boat.slingPer` (80) per beat wound, `boat.slingMax`
   (4 beats), `boat.slingCoast` (0.75).
 - `boat.boostSpeed` (470): the fastest either can make the boat go. `boat.hop` (150).
@@ -120,8 +120,12 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - The three rounds change how the fight looks and pulls, and make later phrases
   busier. They do not add a new thing to do. If the rounds should each have their own
   move, that is the next step (see QUESTIONS).
-- Whether PULSE or SLING is the better boost is exactly what I cannot judge without
-  hands on it. Both are complete; the loser is one file to delete.
+- The triple's notes and chord are unheard guesses (a soft pluck per tap). They follow
+  the music's chord, so they should not clash, but the octave and volume may be off.
+- The streak tops out at four and stays there while you keep the rhythm. Nothing
+  special happens at four yet beyond "MAX BOOST".
+- The triple can start on any beat. If it should only work on beats two, three and
+  four of the bar, that is a small change.
 - A fish hooked behind the boat is brought round in front of it as the camera goes up,
   because on the fight screen the fish is always above the boat.
 - The music is still the placeholder loop.
@@ -201,5 +205,10 @@ Nothing.
   spectacle; rare fights more interesting, over the top and longer; boost should stay
   satisfying repeated, with two options to toggle.
 - 2026-11-30 Fourth pass (PLAN 4.1 to 4.3). `npm run verify` green: typecheck, 105 unit
+  tests, single-file build, 6 browser tests.
+- 2026-11-30 Cameron's notes on the fourth build: small-fish game starts too soon; boss
+  fish are great; pulse boost should be a triple jump with chord notes and a capped
+  streak; a recast from the water should reach farther.
+- 2026-11-30 Fifth pass (PLAN 5.1 to 5.3). `npm run verify` green: typecheck, 108 unit
   tests, single-file build, 6 browser tests.
 

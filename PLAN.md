@@ -134,6 +134,29 @@ switch between.
       Done when: unit tests cover both; bots reach a long chain and a streak, each
       past 300 (browser test).
 
+**GATE 1 (fourth pass, 2026-11-30).** Cameron played it. Notes: the small-fish game
+starts a little too soon after the hook; the boss fish are great; the pulse boost is good
+but should be like a triple jump ("2, 3, 4, boost", the boost locking you out of the next
+beat), chains of triples giving slightly more each time, the taps spelling chords note
+by note up a scale, capped where the chord progression runs out; casting is close, and
+with the line on the water a recast should reach farther.
+
+### Fifth pass (from Cameron's fourth set of notes)
+
+- [x] 5.1 The ordinary catch starts later after the hook (`quick.startBeats`, 3).
+- [x] 5.2 TRIPLE boost replaces PULSE. Tap, tap, BOOST on three beats in a row; the
+      boost takes the next beat, and you come back in on the one after. Triples back
+      to back build a streak, each boost bigger, capped at four (once round the four
+      chords). The taps play the bar's chord one note at a time going up, each triple a
+      step higher, and the boost rings the whole chord. SLING is still on B.
+      Done when: unit tests cover the three taps, the rest, the streak and its cap,
+      every way of losing it, the speed it holds, and the notes; a bot reaches the cap
+      and over 300 (browser test).
+- [x] 5.3 A cast made with the line already on the water reaches farther than the line
+      that is out (`pond.recastExtra`), up to `pond.maxLineFar`. Fixed on the way:
+      aiming above the horizon now means the longest cast, not the shortest.
+      Done when: a first cast at full reach, then a recast, lands farther (browser test).
+
 **GATE 1 again. Stop.** Cameron plays for 15 minutes. The questions: is driving and casting
 pleasant, is the fight exciting, and is being dragged around funny?
 

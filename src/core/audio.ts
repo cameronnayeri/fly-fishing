@@ -163,6 +163,16 @@ export const sfx = {
     hiss(now(), 0.16, 0.12, 700 + level * 350, undefined, 0.9);
     tone(pent(level), now(), 0.08, 0.06, 'triangle');
   },
+  /** Notes of a boost triple (one, or all three for the chord on the boost), at audio time `at`. */
+  pluck: (freqs: number[], vol: number, at: number) => {
+    const t = Math.max(now(), at);
+    for (const f of freqs) tone(f, t, 0.24, vol, 'triangle');
+  },
+  /** The boost going off: a thump and a rush of water. No pitch, so it sits under the chord. */
+  rush: () => {
+    kick(now(), 0.5);
+    hiss(now(), 0.3, 0.14, 900, undefined, 0.8);
+  },
   /** One note of a creature's melody and its harmony, at audio time `at`. */
   voice: (wave: OscillatorType, freq: number, harmony: number, at: number, ring: number, vol: number, slide?: number) => {
     const t = Math.max(now(), at);
