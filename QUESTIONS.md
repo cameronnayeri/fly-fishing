@@ -38,4 +38,16 @@ Open questions, each with the reading I picked so the build could keep going.
     boat toward the next note. They differ most when the fish crosses in front of you.
 14. **SPEC.md does not mention the boost or the size of the lake.** Sessions do not
     edit it; say the word and the next one folds these in.
+15. **"Every rare fish adds an instrument onto the main track": I made that true
+    during its fight** (your hits play it). The other reading is that each rare fish
+    you have caught adds its instrument to the music for good, so the track fills out
+    as the log does. I like that, but did not want to stack six unheard layers blind.
+16. **Missed notes are silent.** A dull thud in the creature's voice instead would
+    keep the tune going. Your call after hearing it.
+17. **"Turning the whole boat around 180" is tied to holds,** since a hold is the one
+    long move in a fight. If you meant it for any note that happens to head back
+    toward the boat, there are none now: nothing but the net comes toward you.
+18. **Casting "half the length": I halved how far a cast reaches** (and so how many
+    strokes it takes). If you meant the line as drawn, or the time a cast takes, say so.
+19. **Boost needs W held.** Tapping SHIFT without the throttle only shows a hint.
 

@@ -157,6 +157,21 @@ export const sfx = {
     tone(110, now(), 0.16, 0.07, 'triangle', undefined, 220);
   },
 
+  /** A beat of boost: a thump and a rush, higher with each gear. */
+  pump: (level: number) => {
+    kick(now(), 0.5);
+    hiss(now(), 0.16, 0.12, 700 + level * 350, undefined, 0.9);
+    tone(pent(level), now(), 0.08, 0.06, 'triangle');
+  },
+  /** One note of a creature's melody and its harmony, at audio time `at`. */
+  voice: (wave: OscillatorType, freq: number, harmony: number, at: number, ring: number, vol: number, slide?: number) => {
+    const t = Math.max(now(), at);
+    tone(freq, t, ring, vol, wave, undefined, slide ? freq * slide : undefined);
+    tone(harmony, t, ring, vol * 0.5, wave, undefined, slide ? harmony * slide : undefined);
+  },
+  /** The thud of a big swing landing. */
+  boom: () => kick(now(), 0.55),
+
   // ---- river ----
   stroke: (forward: boolean, quality: number) => {
     hiss(now(), 0.16, 0.16 + quality * 0.08, forward ? 1500 : 950, undefined, 2);

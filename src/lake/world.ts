@@ -7,6 +7,10 @@ import * as THREE from 'three';
 import type { P } from '../core/geom';
 import { H, W } from '../core/screen';
 import { DOCK, LAKE_R, PADS, ROCKS } from '../data/lake';
+import { TUNING } from '../tuning';
+
+// Splashes grow with the exaggeration dial (a little less than in step with it, or they hide the game).
+const BIG = Math.pow(TUNING.juice.amount, 0.8);
 
 export interface Rig {
   pos: THREE.Vector3;
@@ -153,14 +157,14 @@ export class LakeWorld {
     // Splashes: a pool of droplets that fly and fall, and rings that spread on the water.
     const dropGeo = new THREE.BoxGeometry(2.6, 2.6, 2.6);
     const dropMat = flat(C.spray);
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 800; i++) {
       const m = new THREE.Mesh(dropGeo, dropMat);
       m.visible = false;
       s.add(m);
       this.drops.push({ m, v: new THREE.Vector3(), live: false });
     }
     const ringGeo = down(new THREE.RingGeometry(0.8, 1, 18));
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 110; i++) {
       const m = new THREE.Mesh(ringGeo, flat(C.spray));
       m.visible = false;
       m.position.y = 0.35;
@@ -241,6 +245,7 @@ export class LakeWorld {
    * sideways, `up` how high they are thrown, `dir` an optional push for all of them.
    */
   spray(p: P, n: number, speed: number, up: number, dir?: P, height = 1): void {
+    n = Math.round(n * BIG);
     for (let i = 0; i < n; i++) {
       const d = this.drops[this.nextDrop];
       this.nextDrop = (this.nextDrop + 1) % this.drops.length;
@@ -269,6 +274,7 @@ export class LakeWorld {
 
   /** A splash: a ring and a burst of droplets. `size` 1 is a fish-sized splash. */
   splash(p: P, size = 1): void {
+    size *= BIG;
     this.ripple(p, 3 * size, 22 * size, 0.45 + 0.1 * size);
     if (size > 1.2) this.ripple(p, 2 * size, 34 * size, 0.7 + 0.1 * size);
     this.spray(p, Math.round(7 * size + 3), 30 + 22 * size, 70 + 45 * size);

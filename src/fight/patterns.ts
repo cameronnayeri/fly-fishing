@@ -33,6 +33,12 @@ export interface PatternInput {
   pickup?: number; // whole beats from the first note to the music's next bar line (0 to 3)
   cfg?: { beats: number; jumps: number; phrases: Record<string, number> }; // overrides the species and size lookup
   avoid?: { x: number; y: number; r: number }; // keep notes out of this circle (the boat), except the net
+  maxSpeed?: number; // px per second the player is assumed able to move (default: tuning)
+  /**
+   * Big swings instead of small steps: each note jumps to the other side of `axis` by at
+   * least `min` px, and nothing but the net comes below `maxY` (toward the boat).
+   */
+  swing?: { axis: number; min: number; maxY: number };
 }
 
 /** Where a note starts and ends, for chaining moves. */
@@ -44,6 +50,9 @@ export function seedFor(species: string, size: Size, extra = 0): number {
   return hashStr(`${species}:${size}:${extra}`);
 }
 
+/** px: how far out from the boat's line a swing lands at most. */
+const SWING_REACH = 150;
+
 export function generatePattern(inp: PatternInput): Note[] {
   const F = TUNING.fight;
   const cfg = inp.cfg ?? FISH[inp.species].sizes[inp.size];
@@ -52,17 +61,20 @@ export function generatePattern(inp: PatternInput): Note[] {
   const spb = 60 / inp.bpm;
   const r = rng(inp.seed);
   // Leave headroom so the player is never asked for their absolute top speed.
-  const reach = (beats: number) => F.maxSpeed * beats * spb * 0.85;
+  const reach = (beats: number) => (inp.maxSpeed ?? F.maxSpeed) * beats * spb * 0.85;
   // The bottom strip of the screen is kept clear for the beat dots.
   const av = inp.avoid;
-  const ok = (p: P) => insideWith(p, water, F.waterMargin, 480, 264) && (!av || Math.hypot(p.x - av.x, p.y - av.y) >= av.r);
+  const sw = inp.swing;
+  const ok = (p: P) => insideWith(p, water, F.waterMargin, 480, 264) && (!av || Math.hypot(p.x - av.x, p.y - av.y) >= av.r) && (!sw || p.y <= sw.maxY);
 
   const phraseCount = Math.floor(cfg.beats / 4);
   const pickup = Math.max(0, Math.min(3, Math.round(inp.pickup ?? 0)));
   const jumpAt = new Set<number>();
   for (let tries = 0; jumpAt.size < cfg.jumps && tries < 50; tries++) jumpAt.add(1 + Math.floor(r() * Math.max(1, phraseCount - 2)));
 
-  const start: P = inp.start && ok(inp.start) ? inp.start : nearestInside(inp.start ?? net, ok, net);
+  // With swings the fish is never between the notes and the boat, so a start down there is lifted clear.
+  const s0 = sw && inp.start ? { x: inp.start.x, y: Math.min(inp.start.y, sw.maxY) } : inp.start;
+  const start: P = s0 && ok(s0) ? s0 : nearestInside(s0 ?? net, ok, sw ? { x: sw.axis + (s0 && s0.x < sw.axis ? -80 : 80), y: sw.maxY - 60 } : net);
   const k = (ph: number) => (phraseCount > 1 ? ph / (phraseCount - 1) : 1);
   const anchorAt = (ph: number) => lerpP(start, net, Math.pow(k(ph), 1.3));
   const rangeAt = (ph: number) => F.anchorStart + (F.anchorEnd - F.anchorStart) * k(ph);
@@ -94,6 +106,28 @@ export function generatePattern(inp: PatternInput): Note[] {
   const PICKUPS = [[], [dart(0)], [dart(0), dart(1)], [dart(0), dart(2)]];
 
   // ph -1 is the pickup, if there is one.
+  /** A jump to the other side of the boat: left, right, left, and as often forward as back. */
+  const swingFrom = (from: P, maxD: number): P => {
+    // It lands on the other side of the boat's line, and never so far out that the
+    // next swing could not get back across in a beat. That is what keeps it left,
+    // right, left instead of drifting off to one side.
+    const side = from.x < sw!.axis ? 1 : -1;
+    for (let tries = 0; tries < 60; tries++) {
+      const x = sw!.axis + side * (25 + r() * (SWING_REACH - 25));
+      const dx = x - from.x;
+      if (Math.abs(dx) > maxD || (tries < 40 && Math.abs(dx) < sw!.min)) continue;
+      const room = Math.sqrt(Math.max(0, maxD * maxD - dx * dx));
+      const p = { x, y: from.y + (r() * 2 - 1) * Math.min(room, 70) };
+      if (ok(p)) return p;
+    }
+    // Too far out to cross in the time there is: as far that way as it can get.
+    for (const f of [0.95, 0.8, 0.6]) {
+      const p = { x: from.x + side * maxD * f, y: from.y };
+      if (ok(p)) return p;
+    }
+    return stepFrom(from, Math.min(34, maxD * 0.5), Math.min(110, maxD), { x: sw!.axis + side * 90, y: sw!.maxY - 60 }, 9999);
+  };
+
   for (let ph = pickup > 0 ? -1 : 0; ph < phraseCount; ph++) {
     const base = ph < 0 ? 0 : pickup + ph * 4;
     const anchor = anchorAt(Math.max(0, ph));
@@ -118,13 +152,15 @@ export function generatePattern(inp: PatternInput): Note[] {
       }
       if (ev.kind === 'tap') {
         // Near the end a fish that is still far from the net is hauled in, not left to shake in place.
-        const shake = ev.move === 'shake' && !(last && dist(pos, net) > 60);
+        // With swings, only a note squeezed in on the half beat is a stutter on the spot. Everything on the beat is a swing.
+        const shake = sw ? ev.move === 'shake' && beat - lastBeat < 1 : ev.move === 'shake' && !(last && dist(pos, net) > 60);
         // In the last phrase the fish is dragged close to the net.
         const a = last ? net : anchor;
         const rg = last ? 40 + (av ? av.r : 0) : range;
         // The very first note is right where the fish was hooked: that is where the
         // player is already looking, so the fight can start almost at once.
         if (notes.length === 0) pos = start;
+        else if (sw) pos = shake ? stepFrom(pos, Math.min(30, maxD), Math.min(70, maxD), pos, 9999) : swingFrom(pos, maxD);
         else pos = shake ? stepFrom(pos, 9, Math.min(22, maxD), a, rg + 20) : stepFrom(pos, Math.min(34, maxD * 0.5), Math.min(110, maxD), a, rg);
         notes.push({ kind: 'tap', beat, x: pos.x, y: pos.y, n });
         lastBeat = beat;
@@ -132,8 +168,8 @@ export function generatePattern(inp: PatternInput): Note[] {
       }
       // A run: the head is a short step away, then the fish bolts along a curve.
       const len = ev.len ?? 2;
-      const head = stepFrom(pos, Math.min(18, maxD * 0.4), Math.min(60, maxD), anchor, range);
-      const path = makeRun(r, head, reach(len) * 0.9, ok, anchor, range + 30);
+      const head = stepFrom(pos, Math.min(18, maxD * 0.4), Math.min(60, maxD), sw ? pos : anchor, sw ? 9999 : range);
+      const path = makeRun(r, head, reach(len) * 0.9, ok, sw ? head : anchor, sw ? 9999 : range + 30, sw);
       notes.push({ kind: 'run', beat, end: beat + len, path, n });
       pos = path[path.length - 1];
       lastBeat = beat + len;
@@ -151,7 +187,22 @@ export function generatePattern(inp: PatternInput): Note[] {
 }
 
 /** A curved run starting at `head`, no longer than maxLen, staying inside. */
-function makeRun(r: () => number, head: P, maxLen: number, ok: (p: P) => boolean, anchor: P, range: number): P[] {
+function makeRun(r: () => number, head: P, maxLen: number, ok: (p: P) => boolean, anchor: P, range: number, sw?: { axis: number; min: number; maxY: number }): P[] {
+  // With swings, a run is one long sweep right across to the other side, bowing forward.
+  if (sw) {
+    const side = head.x < sw.axis ? 1 : -1;
+    for (let tries = 0; tries < 60; tries++) {
+      const end = { x: tries < 30 ? sw.axis + side * (25 + r() * (SWING_REACH - 25)) : head.x + side * (sw.min + r() * Math.max(0, maxLen * 0.8 - sw.min)), y: head.y + (r() * 2 - 1) * 50 };
+      const mid = { x: (head.x + end.x) / 2, y: Math.min(head.y, end.y) - r() * 60 };
+      const pts: P[] = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16;
+        pts.push({ x: (1 - t) * (1 - t) * head.x + 2 * (1 - t) * t * mid.x + t * t * end.x, y: (1 - t) * (1 - t) * head.y + 2 * (1 - t) * t * mid.y + t * t * end.y });
+      }
+      // Right across the boat if it can reach; if not, as far that way as it can.
+      if (Math.abs(end.x - head.x) >= sw.min && pts.every(ok) && pathLength(pts) <= maxLen) return pts;
+    }
+  }
   for (let tries = 0; tries < 80; tries++) {
     // If long runs keep leaving the fish's range, try shorter ones. A run never ends
     // outside the range: that is what keeps the net reachable at the end of the fight.

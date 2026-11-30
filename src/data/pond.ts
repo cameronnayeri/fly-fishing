@@ -29,6 +29,17 @@ export interface PondSpecies {
   blurb: string;
   look: Look;
   fight: PatternCfg | null;
+  voice?: Voice; // rare creatures only: what its melody sounds like
+}
+
+/** A creature's instrument. `harmony` is how many chord tones away its second note sits (negative = below). */
+export interface Voice {
+  wave: 'sine' | 'square' | 'sawtooth' | 'triangle';
+  octave: number; // 2 is low, 5 is high
+  ring: number; // seconds each note rings
+  harmony: number;
+  vol: number;
+  slide?: number; // each note bends to this fraction of its pitch (a croak or a swoop)
 }
 
 const list: PondSpecies[] = [
@@ -52,36 +63,42 @@ const list: PondSpecies[] = [
     blurb: 'The one everybody says they caught.',
     look: { len: 30, girth: 8, body: '#58703a', belly: '#d8d7a8', fin: '#3e5230' },
     fight: { beats: 16, jumps: 1, phrases: { q3: 2, q4: 2, dbl: 2, run2: 2 } },
+    voice: { wave: 'triangle', octave: 2, ring: 0.22, harmony: 2, vol: 0.2 },
   },
   {
     key: 'pike', name: 'Northern Pike', kind: 'rare', tier: 'medium', cm: [60, 105],
     blurb: 'A log with teeth.',
     look: { len: 44, girth: 6, body: '#5f7a4a', belly: '#e3dfb5', fin: '#b86a3a', extras: ['snout'] },
     fight: { beats: 24, jumps: 1, phrases: { q4: 2, dbl: 3, dbl2: 3, run2: 2, run3: 2, trip: 1 } },
+    voice: { wave: 'square', octave: 3, ring: 0.12, harmony: 1, vol: 0.09 },
   },
   {
     key: 'sturgeon', name: 'Lake Sturgeon', kind: 'rare', tier: 'large', cm: [110, 180],
     blurb: 'Older than the dock. Possibly older than the lake.',
     look: { len: 58, girth: 8, body: '#6b6660', belly: '#cfc8b8', fin: '#4d4944', extras: ['snout', 'whiskers', 'spikes'] },
     fight: { beats: 24, jumps: 1, phrases: { q4: 1, dbl: 1, run2: 3, run3: 3, runrun: 1 } },
+    voice: { wave: 'sine', octave: 2, ring: 0.5, harmony: 3, vol: 0.22 },
   },
   {
     key: 'bogwump', name: 'Bogwump', kind: 'monster', tier: 'large', cm: [90, 140],
     blurb: 'Mostly mouth. Lives under the pads and resents visitors.',
     look: { len: 38, girth: 15, body: '#5f8f4a', belly: '#d9d28a', fin: '#3f6a3a', eyes: 'stalk', extras: ['legs'] },
     fight: { beats: 24, jumps: 2, phrases: { q4: 1, dbl: 2, dbl2: 2, trip: 2, run2: 2 } },
+    voice: { wave: 'sawtooth', octave: 2, ring: 0.2, harmony: -3, vol: 0.1, slide: 0.84 },
   },
   {
     key: 'snaggletusk', name: 'Snaggletusk', kind: 'monster', tier: 'large', cm: [150, 230],
     blurb: 'Sharpens itself on the rocks. Nobody knows why.',
     look: { len: 54, girth: 9, body: '#a2523c', belly: '#e6c9a0', fin: '#6e2f2a', extras: ['tusks', 'spikes'] },
     fight: { beats: 32, jumps: 3, phrases: { q4: 1, dbl: 2, dbl2: 2, trip: 3, gallop: 3, run3: 2, runrun: 2 } },
+    voice: { wave: 'square', octave: 4, ring: 0.09, harmony: 2, vol: 0.07 },
   },
   {
     key: 'lanternjaw', name: 'Lanternjaw', kind: 'monster', tier: 'large', cm: [180, 300],
     blurb: 'Should be a mile under the sea. Is in a pond. Will not explain.',
     look: { len: 50, girth: 14, body: '#4a3d6b', belly: '#7a6aa0', fin: '#2f2748', eyes: 'one', extras: ['lantern', 'tusks'] },
     fight: { beats: 32, jumps: 2, phrases: { dbl: 2, dbl2: 2, trip: 3, gallop: 3, run2: 1, run3: 2, runrun: 2 } },
+    voice: { wave: 'sine', octave: 4, ring: 0.7, harmony: 4, vol: 0.14 },
   },
 ];
 

@@ -13,35 +13,40 @@ export interface Boat {
   heading: number; // radians; forward is (cos, sin)
   speed: number; // along the heading, under power
   vel: P; // under tow
-  fuel: number; // 0..1: the boost tank
   boosting: boolean;
-  spent: boolean; // ran dry: no boost until the tank has some back in it
 }
 
 const B = TUNING.boat;
 const T = TUNING.tow;
 
-export const makeBoat = (pos: P, heading: number): Boat => ({ pos: { ...pos }, heading, speed: 0, vel: { x: 0, y: 0 }, fuel: 1, boosting: false, spent: false });
+export const makeBoat = (pos: P, heading: number): Boat => ({ pos: { ...pos }, heading, speed: 0, vel: { x: 0, y: 0 }, boosting: false });
 export const forward = (b: Boat): P => ({ x: Math.cos(b.heading), y: Math.sin(b.heading) });
+
+/** The fastest the boat goes in a boost gear. */
+export function topSpeed(gear: number, throttle = 1): number {
+  const g = throttle > 0 ? Math.max(0, Math.min(1, gear / B.boostLevels)) : 0;
+  return B.maxSpeed + (B.boostSpeed - B.maxSpeed) * g;
+}
+
+/** The shove of a boost tap landing on the beat. */
+export function boostKick(b: Boat, gear: number): void {
+  b.speed = Math.min(topSpeed(gear), Math.max(b.speed, 0) + B.boostKick);
+}
 
 /**
  * One step under power. `throttle` and `steer` are -1..1. `surge` scales the engine for
  * this instant (it pulses with the beat). `extraDrag` settles the boat while fishing.
- * `wantBoost` is the boost button: it only does anything going forward with boost in
- * the tank. Returns true if it bumped into something.
+ * `gear` is the boost gear (0 = none, up to boat.boostLevels; see lake/boost.ts): it only
+ * does anything going forward. Returns true if it bumped into something.
  */
-export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, wantBoost = false): boolean {
-  if (b.spent && b.fuel >= B.boostRestart) b.spent = false;
-  b.boosting = wantBoost && throttle > 0 && b.fuel > 0 && !b.spent;
-  if (b.boosting) {
-    b.fuel = Math.max(0, b.fuel - dt / B.boostSeconds);
-    if (b.fuel === 0) b.spent = true;
-  } else b.fuel = Math.min(1, b.fuel + dt / B.boostRefill);
+export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, gear = 0): boolean {
+  const g = throttle > 0 ? Math.max(0, Math.min(1, gear / B.boostLevels)) : 0;
+  b.boosting = g > 0;
   const before = b.speed;
-  const push = throttle >= 0 ? B.accel * throttle * (b.boosting ? B.boostAccel : 1) : B.reverse * throttle;
+  const push = throttle >= 0 ? B.accel * throttle * (1 + (B.boostAccel - 1) * g) : B.reverse * throttle;
   b.speed += push * (b.boosting ? 1 : surge) * dt;
   b.speed *= Math.exp(-(B.drag + extraDrag) * dt);
-  const top = b.boosting ? B.boostSpeed : B.maxSpeed;
+  const top = topSpeed(gear, throttle);
   // Coming off the boost it eases back to cruising speed instead of stopping dead.
   // The engine cannot push it past the top speed; anything above that is only left over.
   if (b.speed > top) b.speed = Math.max(top, Math.min(b.speed, before - (before - top) * Math.min(1, 2.5 * dt)));

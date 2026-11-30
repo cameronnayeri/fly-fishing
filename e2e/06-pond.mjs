@@ -21,21 +21,19 @@ const state = (p) => p.evaluate(() => window.__game.lake.debug());
   await p.close();
 }
 
-// 2.1 The boost.
+// The boost: tapping SHIFT on the beat climbs the gears.
 {
   const p = await open(b, '?scene=pond&seed=3&bot=boost');
   let top = 0;
-  let sawBoost = false;
-  let sawEmpty = false;
+  let gear = 0;
   for (let i = 0; i < 40; i++) {
     await sleep(150);
     const d = await state(p);
     top = Math.max(top, d.boat.speed);
-    sawBoost ||= d.boat.boosting;
-    sawEmpty ||= d.boat.fuel < 0.1;
+    gear = Math.max(gear, d.boat.gear);
   }
-  check(sawBoost && top > 200, `holding SHIFT boosts the boat (top speed ${Math.round(top)})`);
-  check(sawEmpty, 'the tank runs down');
+  check(gear === 4, `tapping SHIFT on every beat reaches top gear (${gear})`);
+  check(top > 300, `and the boat goes more than twice as fast (top speed ${Math.round(top)})`);
   check((await state(p)).boat.inLake, 'still on the water');
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
   await p.close();

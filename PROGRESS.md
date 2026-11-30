@@ -1,30 +1,31 @@
 # Progress log
 
-## For Cameron (GATE 1 again: the second Pond Monsters build is ready to play)
+## For Cameron (GATE 1 again: the third Pond Monsters build is ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls, **ESC** goes back to the menu,
 **M** mutes. If you have not calibrated on this computer, do "Calibrate timing" first.
 
 **What changed since the build you played**
-- **Boost:** hold **SHIFT** with W down. More than twice as fast for about three
-  seconds, then the tank (bottom left) refills. Rooster tail, wider view, bow up.
-- **The lake is over ten times bigger**, with rocks and fish scattered all over it and
-  stranger things the farther you go from the dock.
-- **The catch no longer sits on your boat.** It goes back over the side with a splash
-  when you close its card.
-- **The back cast goes all the way back behind the rod** and whips forward, and the
-  camera backs off a little while you cast so you can see it.
-- **The motor is louder.**
-- **In the fight the boat sits at the bottom middle** and the fish has the rest of the
-  screen.
-- **The fish drags you once per note,** the way it is about to go (toward the next
-  note, or along the track for a hold), and the boat stops between tugs.
-- **Splashes everywhere:** real droplets and rings on the water for the wake, the fly,
-  strips, hooksets, hits, jumps (up and down), tugs and bumps.
+- **Everything is about twice as exaggerated.** One dial, `juice.amount`, drives shake,
+  splashes, the beat pump, the boat's bob and lean, jump height and callouts. Tugs,
+  creature sizes and the boost were turned up with it.
+- **Boost is a rhythm game.** Hold W and tap SHIFT on the beat: a kick. Tap the next
+  beat too: second gear. Four beats in a row is MAX. Skip a beat and you drop a gear;
+  tap off the beat and it sputters out. The little ring by the pips closes on each beat.
+- **Casts are half as long.**
+- **The fight is big swings.** Every on-the-beat note lands on the other side of the
+  boat's line: left, right, left, level or ahead, never back toward you. Only the net
+  brings it in. Notes are bigger. There are streaks behind the fish, a boom and a ring
+  where it stops, the side of the screen it swung to flashes, and the camera gets shoved.
+- **A hold is the big one.** The fish swings right round the boat and the whole view
+  and the boat turn half a circle with it.
+- **Each rare creature has a voice.** Hitting its notes plays its melody over the main
+  track, in its own instrument with its own harmony: low on the left of the screen,
+  high on the right, always on the chord of the bar. A miss is a gap in the tune.
 
 **The loop**
-- **W / S** throttle and reverse, **A / D** steer, **SHIFT** boost. The boat has weight.
+- **W / S** throttle and reverse, **A / D** steer, **SHIFT on the beat** boosts. The boat has weight.
 - Fish are the dark shadows. Bigger shadow, bigger fish. Bubbles mean a monster.
 - Ease off, aim the mouse at the water near a shadow, and **CLICK on the beat**. Keep
   clicking every beat: back, forward, back, forward. The mark on the water tells you
@@ -58,7 +59,12 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 
 **Feel knobs** (all in `src/tuning.ts`, each with a one-line note)
 - `boat.accel` (170), `boat.maxSpeed` (130), `boat.drag` (1.1), `boat.turn` (1.7).
-- `boat.boostSpeed` (300), `boat.boostSeconds` (2.8), `boat.boostRefill` (3.2).
+- `juice.amount` (2): how exaggerated everything is. 1 is the first build.
+- `boat.boostLevels` (4), `boat.boostSpeed` (400, top gear), `boat.boostKick` (70).
+- `pond.maxLine` (165): the longest cast.
+- `pond.swingSpeed` (430): how far the fish may jump between notes. Lower is gentler.
+  `pond.swingMin` (95), `pond.noteScale` (1.6, how big the notes are).
+- The voices are in `src/data/pond.ts` (wave, octave, how long it rings, harmony).
 - `camera.castBack` / `castUp` (70 / 34): how far the camera backs off while you cast.
 - `boat.surge` (0.45): how much the throttle pulses with the beat. 0 is steady.
 - `camera.back` / `up` / `ahead` (150 / 112 / 150): the view while driving.
@@ -66,9 +72,10 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
   a true bird's eye. `camera.fightAhead` (80) is what puts the boat at the bottom.
 - `camera.swoopBeats` (1.25): how long the move overhead takes.
 - `camera.pump` (0.045): how hard the picture punches in on each beat of a fight.
-- `tow.tug` (125): how hard the fish yanks the boat on each note. `tow.jump` (210) is
-  the yank on a jump, `tow.run` (42) each half beat of a hold, `tow.miss` (70) the
-  extra when you miss. `tow.damp` (3.2) is how soon the boat stops after each one.
+- `tow.tug` (230): how hard the fish yanks the boat on each note. `tow.jump` (380) is
+  the yank on a jump, `tow.run` (70) each half beat of a hold, `tow.miss` (110) the
+  extra when you miss. `tow.damp` (3.6) is how soon the boat stops after each one.
+- `camera.kick` (9): how far each tug shoves the overhead camera.
 - `quick.beats` (3): clicks to land an ordinary fish.
 - `pond.showScale`: how much bigger than life a hooked creature is drawn.
 - `fight.startDelayBeats` (2), `take.beatsAfter` (2), `cast.*`: same as before.
@@ -79,9 +86,9 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - Solid colors and simple shapes, on purpose. No effort has gone into the look.
 - Nobody has played this by hand. Bots drove, cast, yanked and fought, and I looked at
   still frames. How the boat handles, how the cast reads from behind, and whether the
-  tow is funny or annoying are yours to judge. I could not hear any of the sounds. The
-  motor is about two and a half times louder than it was, and there is one new sound, a
-  short rush when the boost kicks in. Both are guesses.
+  tow is funny or annoying are yours to judge. I could not hear any of the sounds. New
+  and unheard this pass: the six creature voices (the biggest guess in this build), a
+  thump and rush on each boost tap, and a kick drum each time the fish lands a swing.
 - On a long cast the back cast runs off the bottom of the screen and past the camera.
   The part that would pass right by the lens is not drawn.
 - The lake has a shore, a long way off. It is not truly endless. Its rocks and far-off
@@ -90,8 +97,14 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
   mark stops at the longest cast.
 - In the fight the creature is under the notes, not on top of them. They are drawn big
   so you can still see them.
-- The tow is now a lurch per note. A fight moves you less far than before (about 700
-  units for a pike, was about 1,200). `tow.tug` turns it up.
+- The swings assume you can cross half the screen in a beat. If that is too fast,
+  `pond.swingSpeed` brings the notes closer together.
+- Every hold turns the view half a circle. A creature with a lot of holds (the
+  sturgeon) spins you a lot. It could be limited to one or two per fight.
+- At twice the splash, a hold leaves a lot of rings on the water. `juice.amount` is the
+  one dial if it is too much.
+- Missed notes are silent, so a bad fight sounds thin. That is the idea, but it may
+  feel like the sound is broken rather than like a missed note.
 - A fish hooked behind the boat is brought round in front of it as the camera goes up,
   because on the fight screen the fish is always above the boat.
 - The music is still the placeholder loop.
@@ -115,8 +128,19 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - **Splashes are things in the world** (a pool of droplets and rings in
   `src/lake/world.ts`), not drawings on the screen, so they stay put on the water
   while the camera and the boat move.
-- **The boost** is a tank: it empties in a few seconds and must be a quarter full
-  again before it will fire.
+- **The boost** is a chain (`src/lake/boost.ts`): a tap on the beat is a gear, the next
+  beat another, a skipped beat one gear down, a tap off the beat back to none.
+- **Swings.** In a fight every on-the-beat note is placed across the boat's line from
+  the last one and never more than 150 px out, so the next can always get back across
+  in a beat. Notes squeezed onto the half beat stay where they are (a stutter).
+  Nothing but the net comes below a line 50 px above the boat.
+- **The turn.** The overhead camera's facing is a function of the fight beat: each
+  hold adds half a turn, eased over the hold. The fish is placed in the world from
+  its place on the screen, so it sweeps round the boat and the bow follows it.
+- **Voices** (`src/lake/voice.ts`). A hit at screen x on beat b plays the chord tone of
+  that bar (A minor, F, C, G) picked by x, plus a second tone a set number of chord
+  steps away (the creature's harmony). A hit that is a hair early is scheduled for
+  the exact beat.
 - **The swoop** keeps the direction the camera was facing and only rises and tips
   down, so nothing spins. It is finished before the first note.
 - **Ordinary fish skip all of that.** Hookset, three beats, in the boat.
@@ -149,4 +173,10 @@ Nothing.
   motor louder, boat at the bottom middle in the fight, tugs per note toward the next
   note, more splashes.
 - 2026-11-30 Second pass (PLAN 2.1 to 2.7). `npm run verify` green: typecheck, 95 unit
+  tests, single-file build, 6 browser tests.
+- 2026-11-30 Cameron's notes on the second build: twice as exaggerated; boost as a
+  rhythm game; casts half as long; the fight as big jerks left, right and forward, a
+  huge swing that turns the boat when it comes round; effects on the swings; each rare
+  fish adds an instrument and harmony so the player plays its melody.
+- 2026-11-30 Third pass (PLAN 3.1 to 3.6). `npm run verify` green: typecheck, 102 unit
   tests, single-file build, 6 browser tests.

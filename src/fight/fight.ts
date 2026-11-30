@@ -34,6 +34,8 @@ export class Fight {
   readonly states: NoteState[];
   readonly lastBeat: number;
   private scale: number;
+  /** How much bigger than the tuning's the notes are to hit (the lake fight uses bigger notes). */
+  hitScale = 1;
   private leaps: boolean[]; // per note: a run that ends with the fish jumping (let go at its end)
 
   constructor(
@@ -109,7 +111,7 @@ export class Fight {
       const err = t - this.timeOf(n.beat);
       if (err < -TUNING.timing.miss) return; // too early for anything: ignored
       if (err > TUNING.timing.good * this.scale) continue; // this one is already late
-      const near = dist(cur, noteStart(n)) <= TUNING.fight.hitRadius;
+      const near = dist(cur, noteStart(n)) <= TUNING.fight.hitRadius * this.hitScale;
       this.decide(i, near ? judge(err, this.grade) : 'miss', noteStart(n), time);
       return;
     }
@@ -167,7 +169,7 @@ export class Fight {
         while (s.ticksDone < total && t >= this.timeOf(n.beat + (s.ticksDone + 1) * TICK)) {
           s.ticksDone++;
           const fish = fishPosAt(this.notes, n.beat + s.ticksDone * TICK, this.start);
-          const ok = held && dist(cur, fish) <= TUNING.fight.followRadius;
+          const ok = held && dist(cur, fish) <= TUNING.fight.followRadius * this.hitScale;
           if (ok) {
             s.ticksHit++;
             this.hold = Math.min(H.start, this.hold + H.tick);

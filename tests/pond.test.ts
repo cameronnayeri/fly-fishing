@@ -6,7 +6,9 @@ import { BOAT_CLEAR, FIELD, inLake, LAKE_R, NET, pushOut, ROCKS, SPOTS, START } 
 import { PHRASES } from '../src/data/fish';
 import { POND, POND_ORDER } from '../src/data/pond';
 import { generatePattern, noteEnd, noteEndBeat, noteStart } from '../src/fight/patterns';
-import { driveBoat, makeBoat, towBoat, tug, tugDir } from '../src/lake/boat';
+import { boostKick, driveBoat, makeBoat, topSpeed, towBoat, tug, tugDir } from '../src/lake/boat';
+import { BoostChain } from '../src/lake/boost';
+import { ladder, pitchFor } from '../src/lake/voice';
 import { makePondFish, orbitRadius, stepPondFish } from '../src/lake/pondfish';
 import { loadPond, POND_KEY, tally, writePond } from '../src/lake/pond-save';
 import { QuickReel } from '../src/lake/quick';
@@ -85,35 +87,35 @@ describe('the boat', () => {
     expect(r.heading).toBeLessThan(-0.2);
   });
 
-  it('boosts: faster than flat out, for as long as the tank lasts, then it has to refill', () => {
-    const lane = clearLane(2600);
-    const b = makeBoat(lane.pos, lane.heading);
-    let top = 0;
-    let boosted = 0;
-    for (let i = 0; i < 60 * 6; i++) {
-      driveBoat(b, 1, 0, dt, 1, 0, true);
-      top = Math.max(top, b.speed);
-      if (b.boosting) boosted += dt;
+  it('boost gears: each one is faster, and it eases back to cruising when the boost ends', () => {
+    const lane = clearLane(2400);
+    let last = 0;
+    for (let gear = 0; gear <= B.boostLevels; gear++) {
+      const b = makeBoat(lane.pos, lane.heading);
+      for (let i = 0; i < 60 * 4; i++) driveBoat(b, 1, 0, dt, 1, 0, gear);
+      expect(b.speed).toBeGreaterThan(last + 20);
+      expect(b.speed).toBeLessThanOrEqual(topSpeed(gear) + 0.001);
+      expect(b.boosting).toBe(gear > 0);
+      last = b.speed;
     }
-    expect(top).toBeGreaterThan(B.maxSpeed * 1.5);
-    expect(top).toBeLessThanOrEqual(B.boostSpeed);
-    expect(boosted).toBeGreaterThan(B.boostSeconds * 0.9);
-    // Holding the button on an empty tank does not keep it boosting the whole time.
-    expect(boosted).toBeLessThan(6 * 0.8);
-    // Back at cruising speed, and after a rest the tank is full again.
-    for (let i = 0; i < 60 * 6; i++) driveBoat(b, 1, 0, dt);
+    expect(last).toBeGreaterThan(B.maxSpeed * 2);
+    const b = makeBoat(lane.pos, lane.heading);
+    b.speed = B.boostSpeed;
+    for (let i = 0; i < 60 * 4; i++) driveBoat(b, 1, 0, dt);
     expect(b.speed).toBeLessThanOrEqual(B.maxSpeed + 1);
-    expect(b.fuel).toBe(1);
-    expect(b.spent).toBe(false);
   });
 
-  it('the boost does nothing in reverse or with the throttle shut', () => {
+  it('a boost tap is a shove, and the boost does nothing in reverse or with the throttle shut', () => {
     const b = makeBoat({ x: 0, y: 0 }, 0);
-    for (let i = 0; i < 120; i++) driveBoat(b, 0, 0, dt, 1, 0, true);
-    expect(b.boosting).toBe(false);
-    expect(b.fuel).toBe(1);
-    for (let i = 0; i < 120; i++) driveBoat(b, -1, 0, dt, 1, 0, true);
-    expect(b.boosting).toBe(false);
+    b.speed = 100;
+    boostKick(b, 2);
+    expect(b.speed).toBe(100 + B.boostKick);
+    for (let i = 0; i < 20; i++) boostKick(b, 2);
+    expect(b.speed).toBe(topSpeed(2));
+    const r = makeBoat({ x: 0, y: 0 }, 0);
+    for (let i = 0; i < 120; i++) driveBoat(r, -1, 0, dt, 1, 0, 4);
+    expect(r.boosting).toBe(false);
+    expect(r.speed).toBeGreaterThanOrEqual(-B.maxSpeed * 0.4);
   });
 
   it('a tug in a direction moves it that way', () => {
@@ -138,7 +140,7 @@ describe('the boat', () => {
     for (let h = 0; h < 12; h++) {
       const b = makeBoat(START.pos, (h / 12) * Math.PI * 2);
       for (let i = 0; i < 60 * 30; i++) {
-        driveBoat(b, 1, Math.sin(i / 90 + h), dt, 1, 0, i % 400 < 200);
+        driveBoat(b, 1, Math.sin(i / 90 + h), dt, 1, 0, i % 400 < 200 ? 4 : 0);
         expect(inLake(b.pos, B.radius - 0.5)).toBe(true);
       }
     }
@@ -176,6 +178,90 @@ describe('the boat', () => {
       towBoat(b, null, dt);
       expect(inLake(b.pos, B.radius - 0.5)).toBe(true);
     }
+  });
+});
+
+describe('the boost is a rhythm game', () => {
+  const timing = { bpm: 110, beat0: 1 };
+  const at = (b: number) => beatTime(timing, b);
+
+  it('a tap on each beat climbs the gears to the top and stays there', () => {
+    const c = new BoostChain(timing, 0);
+    for (let i = 0; i < B.boostLevels + 3; i++) {
+      expect(c.press(at(8 + i) + 0.01)).toBe('perfect');
+      expect(c.level).toBe(Math.min(B.boostLevels, i + 1));
+      for (let t = at(8 + i) + 0.02; t < at(9 + i) - 0.02; t += 1 / 120) expect(c.tick(t)).toBe(false);
+    }
+  });
+
+  it('a second tap on the same beat does nothing', () => {
+    const c = new BoostChain(timing, 0);
+    c.press(at(8));
+    expect(c.press(at(8) + 0.03)).toBeNull();
+    expect(c.level).toBe(1);
+  });
+
+  it('a skipped beat drops one gear at a time', () => {
+    const c = new BoostChain(timing, 0);
+    for (let i = 0; i < 3; i++) c.press(at(8 + i));
+    expect(c.level).toBe(3);
+    let drops = 0;
+    for (let t = at(10); t < at(12.5); t += 1 / 120) if (c.tick(t)) drops++;
+    expect(drops).toBe(2);
+    expect(c.level).toBe(1);
+    for (let t = at(12.5); t < at(16); t += 1 / 120) c.tick(t);
+    expect(c.level).toBe(0);
+  });
+
+  it('a tap off the beat loses the lot, and the latency offset is respected', () => {
+    const c = new BoostChain(timing, 0.05);
+    c.press(at(8) + 0.05);
+    c.press(at(9) + 0.05);
+    expect(c.level).toBe(2);
+    expect(c.press(at(9.5) + 0.05)).toBe('miss');
+    expect(c.level).toBe(0);
+  });
+});
+
+describe('every rare creature has a voice', () => {
+  it('each one has its own instrument and harmony, and ordinary fish have none', () => {
+    const seen = new Set<string>();
+    for (const key of POND_ORDER) {
+      const sp = POND[key];
+      if (!sp.fight) {
+        expect(sp.voice).toBeUndefined();
+        continue;
+      }
+      expect(sp.voice).toBeDefined();
+      const v = sp.voice!;
+      const sig = `${v.wave}/${v.octave}/${v.harmony}`;
+      expect(seen.has(sig)).toBe(false);
+      seen.add(sig);
+    }
+  });
+
+  it('the melody is always on the chord of the bar, and rises from left to right', () => {
+    const chords = [[9, 0, 4], [5, 9, 0], [0, 4, 7], [7, 11, 2]];
+    for (const key of POND_ORDER) {
+      const v = POND[key].voice;
+      if (!v) continue;
+      for (let beat = 0; beat < 32; beat += 0.5) {
+        const bar = Math.floor(beat / 4) % 4;
+        let last = -1;
+        for (let x = 30; x <= 450; x += 60) {
+          const n = pitchFor(x, beat, v);
+          expect(chords[bar]).toContain(n.midi % 12);
+          expect(chords[bar]).toContain(n.harmonyMidi % 12);
+          expect(n.midi).toBeGreaterThanOrEqual(last);
+          expect(n.freq).toBeGreaterThan(40);
+          expect(n.freq).toBeLessThan(2200);
+          if (v.harmony !== 0) expect(n.harmonyMidi).not.toBe(n.midi);
+          last = n.midi;
+        }
+        expect(pitchFor(450, beat, v).midi).toBeGreaterThan(pitchFor(30, beat, v).midi);
+      }
+    }
+    expect(ladder(0, 3).length).toBeGreaterThan(9);
   });
 });
 
@@ -279,36 +365,84 @@ describe('the quick yank', () => {
 });
 
 describe('fights around the boat', () => {
-  it('stay on the screen, off the boat, reachable, and end with the net at the boat on a bar line', () => {
+  const Q = TUNING.pond;
+  const swing = { axis: NET.x, min: Q.swingMin, maxY: NET.y - 50 };
+  const make = (key: string, seed: number) => {
+    const sp = POND[key];
+    const pickup = seed % 4;
+    const a = seed * 2.4;
+    const start = { x: NET.x + Math.cos(a) * (60 + (seed % 7) * 22), y: NET.y - 4 - Math.abs(Math.sin(a)) * (50 + (seed % 5) * 22) };
+    return { sp, pickup, notes: generatePattern({ species: key, size: sp.tier, bpm: 110, seed, start, water: FIELD, net: NET, pickup, cfg: sp.fight!, avoid: { x: NET.x, y: NET.y, r: BOAT_CLEAR }, maxSpeed: Q.swingSpeed, swing }) };
+  };
+
+  it('stay on the screen, clear of the boat, reachable, and end with the net at the boat on a bar line', () => {
     const spb = 60 / 110;
     for (const key of POND_ORDER) {
-      const sp = POND[key];
-      if (!sp.fight) continue;
+      if (!POND[key].fight) continue;
       for (let seed = 1; seed <= 250; seed++) {
-        const pickup = seed % 4;
-        const a = seed * 2.4;
-        // The fish starts level with the boat or above it on screen, as the scene arranges.
-        const start = { x: NET.x + Math.cos(a) * (60 + (seed % 7) * 22), y: NET.y - 4 - Math.abs(Math.sin(a)) * (50 + (seed % 5) * 22) };
-        const notes = generatePattern({ species: key, size: sp.tier, bpm: 110, seed, start, water: FIELD, net: NET, pickup, cfg: sp.fight, avoid: { x: NET.x, y: NET.y, r: BOAT_CLEAR } });
+        const { sp, pickup, notes } = make(key, seed);
         const last = notes[notes.length - 1];
         expect(last.kind === 'tap' && last.net).toBe(true);
         expect(dist(noteStart(last), NET)).toBeLessThan(0.01);
-        expect(noteEndBeat(last)).toBe(pickup + sp.fight.beats);
-        expect(notes.filter((n) => n.kind === 'jump').length).toBe(sp.fight.jumps);
+        expect(noteEndBeat(last)).toBe(pickup + sp.fight!.beats);
+        expect(notes.filter((n) => n.kind === 'jump').length).toBe(sp.fight!.jumps);
         notes.forEach((n, i) => {
           const pts = n.kind === 'run' ? n.path : [{ x: n.x, y: n.y }];
           if (n !== last) for (const p of pts) {
             expect(insideWith(p, FIELD, TUNING.fight.waterMargin - 0.01, 480, 264)).toBe(true);
-            expect(dist(p, NET)).toBeGreaterThanOrEqual(BOAT_CLEAR - 0.01);
+            // Nothing but the net comes back toward the boat.
+            expect(p.y).toBeLessThanOrEqual(swing.maxY + 0.01);
           }
           if (i === 0) return;
           const gap = n.beat - noteEndBeat(notes[i - 1]);
           const d = dist(noteEnd(notes[i - 1]), noteStart(n));
           if (n.kind === 'jump') expect(gap).toBe(0);
-          else expect(d).toBeLessThanOrEqual(TUNING.fight.maxSpeed * gap * spb + 1e-6);
+          else expect(d).toBeLessThanOrEqual(Q.swingSpeed * gap * spb + 1e-6);
         });
       }
     }
+  });
+
+  it('are big swings: on-the-beat notes jump a long way sideways, mostly right across the boat', () => {
+    let darts = 0;
+    let crossed = 0;
+    let far = 0;
+    let total = 0;
+    let runs = 0;
+    let swept = 0;
+    for (const key of POND_ORDER) {
+      if (!POND[key].fight) continue;
+      for (let seed = 1; seed <= 120; seed++) {
+        const { notes } = make(key, seed);
+        for (let i = 1; i < notes.length - 1; i++) {
+          const a = notes[i - 1];
+          const n = notes[i];
+          // A note a whole beat or more after a tap is a swing (closer together is a stutter).
+          if (n.kind !== 'tap' || a.kind !== 'tap' || n.beat - a.beat < 1) continue;
+          darts++;
+          const d = dist(noteStart(a), noteStart(n));
+          total += d;
+          if ((a.x - NET.x) * (n.x - NET.x) < 0) crossed++;
+          if (Math.abs(a.x - n.x) >= Q.swingMin - 1) far++;
+        }
+        // Holds sweep right across.
+        for (const n of notes) {
+          if (n.kind !== 'run') continue;
+          runs++;
+          const from = n.path[0];
+          const to = n.path[n.path.length - 1];
+          // Toward the far side, by a good way.
+          if ((to.x - from.x) * (from.x < NET.x ? 1 : -1) >= Q.swingMin - 1) swept++;
+        }
+      }
+    }
+    expect(darts).toBeGreaterThan(2000);
+    // Most cross right over the boat's line; from out wide one beat only gets it to the middle.
+    expect(crossed / darts).toBeGreaterThan(0.7);
+    expect(far / darts).toBeGreaterThan(0.95);
+    expect(total / darts).toBeGreaterThan(130);
+    expect(runs).toBeGreaterThan(500);
+    expect(swept / runs).toBeGreaterThan(0.95);
   });
 });
 

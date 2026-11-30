@@ -106,6 +106,10 @@ export const TUNING = {
   // ---------------------------------------------------------------- Pond Monsters
   // One world unit is about one screen pixel in the bird's eye fight view.
 
+  juice: {
+    amount: 2, // how exaggerated everything is: splashes, shake, lurches, leaps. 1 is the first build, 2 is twice that
+  },
+
   boat: {
     accel: 170, // units per second per second at full throttle
     reverse: 80, // same, backing up
@@ -118,11 +122,10 @@ export const TUNING = {
     castDrag: 3.5, // extra drag while you are casting or fishing, so it settles
     surge: 0.45, // how much the throttle pulses with the beat (0 = steady)
     bob: 1.6, // units the boat dips on each beat
-    boostSpeed: 300, // top speed with the boost held (SHIFT)
-    boostAccel: 2.6, // how many times harder the engine pushes while boosting
-    boostSeconds: 2.8, // how long a full tank of boost lasts
-    boostRefill: 3.2, // seconds to refill an empty tank
-    boostRestart: 0.25, // after running dry, the tank must be this full before it will boost again
+    boostLevels: 4, // gears of boost: one for each beat in a row you tap SHIFT on
+    boostSpeed: 400, // top speed in the top gear
+    boostAccel: 3, // how many times harder the engine pushes in the top gear
+    boostKick: 70, // speed added the instant you tap on the beat
   },
 
   camera: {
@@ -130,7 +133,8 @@ export const TUNING = {
     up: 112, // above the water while driving
     ahead: 150, // how far ahead of the boat it looks while driving
     fov: 50, // degrees, driving
-    boostFov: 9, // degrees the view widens while boosting
+    boostFov: 16, // degrees the view widens in the top gear of boost
+    kick: 9, // units the overhead camera is shoved by each tug in a fight (times juice)
     castBack: 70, // how much farther back the camera sits while you cast, so the back cast is in view
     castUp: 34, // and how much higher
     fightAhead: 80, // how far ahead of the boat the overhead camera looks, which puts the boat at the bottom of the screen
@@ -145,11 +149,11 @@ export const TUNING = {
   },
 
   tow: {
-    tug: 125, // boat speed added on every note of a fight, in the direction the fish goes next
-    run: 42, // the same, for each half beat of a hold, along the track
-    jump: 210, // on the note where it jumps
-    miss: 70, // extra, toward the fish, when you miss
-    damp: 3.2, // how quickly the boat stops between tugs (higher = each tug is its own lurch)
+    tug: 230, // boat speed added on every note of a fight, in the direction the fish goes next
+    run: 70, // the same, for each half beat of a hold, along the track
+    jump: 380, // on the note where it jumps
+    miss: 110, // extra, toward the fish, when you miss
+    damp: 3.6, // how quickly the boat stops between tugs (higher = each tug is its own lurch)
     turn: 5, // how quickly the bow swings round to the fish
     bounce: 0.5, // how much speed it keeps bouncing off a rock or the shore
   },
@@ -160,7 +164,12 @@ export const TUNING = {
     cruiseKick: 62, // extra speed right on its beat
     respawn: 10, // seconds before an empty spot gets a new fish
     shadowScale: 1.6, // how much bigger than life the shadows are drawn, so they read from the boat
-    showScale: { common: 2.4, rare: 1.7, monster: 2.1 }, // how much bigger than life a hooked creature is drawn
+    showScale: { common: 3, rare: 2.3, monster: 2.8 }, // how much bigger than life a hooked creature is drawn
+    minLine: 55, // the shortest cast
+    maxLine: 165, // the longest cast (about half the first build)
+    swingSpeed: 430, // px per second the fight assumes you can move the mouse (higher = bigger swings between notes)
+    swingMin: 95, // px: a swing crosses to the other side of the boat by at least this much
+    noteScale: 1.6, // how much bigger than the river's the fight notes are, to suit the big swings
   },
 
   quick: {

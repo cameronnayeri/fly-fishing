@@ -71,6 +71,39 @@ splashes everywhere.
       coming down, tugs, bumps, and the catch going back in. Motor louder.
       Done when: frames show the wake, the boost and a fight splash (checked by eye).
 
+**GATE 1 (second pass, 2026-11-30).** Cameron played it. Notes: everything about twice
+as exaggerated; the boost should be a rhythm game of its own; casts about half as long;
+the fight should be big jerks left, right and forward ("BOOM BOOM BOOM"), not small
+moves and not toward the boat, and a move toward the boat should be a huge swing that
+turns the whole boat round; lots of effects on the swings; every rare fish adds its own
+instrument and harmony to the track, so you are playing the fish's melody.
+
+### Third pass (from Cameron's second set of notes)
+
+- [x] 3.1 One dial for how exaggerated everything is (`juice.amount`, set to 2): shake,
+      splashes, the beat pump, the boat's bob and lean, jumps, callouts. Tugs, creature
+      sizes and the boost were turned up alongside it.
+- [x] 3.2 Boost is played. Tap SHIFT on the beat for a kick; every beat in a row is
+      another gear, up to four. A skipped beat drops a gear, a tap off the beat loses it.
+      Done when: unit tests cover climbing, a double tap, skipped beats and an off-beat
+      tap; a bot tapping every beat reaches top gear and over 300 (browser test).
+- [x] 3.3 Casts are half as long (`pond.maxLine`).
+- [x] 3.4 Swings. Every on-the-beat note lands on the other side of the boat's line,
+      left, right, left, level with or ahead of where it was, never back toward the
+      boat. Only the net brings it in. Notes are bigger to suit. Streaks behind the
+      fish, a boom and a ring where it stops, the edge of the screen it swung to lights
+      up, the camera is shoved the way of each tug.
+      Done when: unit tests show swings are long, mostly right across the boat's line,
+      and nothing but the net comes near the boat; the fight bots still pass.
+- [x] 3.5 The turn. A hold is the fish swinging right round the boat: the view and the
+      boat turn half a circle over it.
+      Done when: a frame mid-hold shows the world turned (checked by eye); bots still pass.
+- [x] 3.6 Voices. Each rare creature has its own instrument and harmony. A hit plays
+      its note over the main track: low on the left of the screen, high on the right,
+      always on the bar's chord. Missed notes are silent.
+      Done when: unit tests show every voice is different, and every note and its
+      harmony are on the chord of the bar.
+
 **GATE 1 again. Stop.** Cameron plays for 15 minutes. The questions: is driving and casting
 pleasant, is the fight exciting, and is being dragged around funny?
 

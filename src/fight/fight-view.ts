@@ -114,10 +114,15 @@ export interface FightLook {
   heading: number;
   pull: P; // px: the fish is yanked this way for an instant after a hit (or away after a miss)
   hitAge: number; // seconds since the last hit
+  scale?: number; // draw notes this many times bigger
   flat?: boolean; // false: the fish and its portrait are drawn elsewhere (in 3D); only notes and meters here
 }
 
-const TRACK = 6; // px: half the width of a hold track
+/** Notes can be drawn bigger than the tuning's size (FightLook.scale). Set at the top of drawFight. */
+let SC = 1;
+const NR = (): number => Math.round(TUNING.fight.noteRadius * SC);
+const FR = (): number => Math.round(TUNING.fight.followRadius * SC);
+const TRACK0 = 6; // px: half the width of a hold track, before scaling
 const TRACK_FILL = '#2c2440';
 const TRACK_DONE = '#8a6fd0'; // the part ridden, while you are on it
 const TRACK_LOST = '#4d2a2e'; // the same part while you are off it
@@ -139,6 +144,7 @@ function tag(c: Ctx, s: string, cx: number, y: number, fill: string): void {
  */
 function drawRun(c: Ctx, n: Extract<Note, { kind: 'run' }>, b: number, started: boolean, ring: number, fish: P, following: boolean, leapIn: number | null): void {
   const F = TUNING.fight;
+  const TRACK = Math.round(TRACK0 * SC);
   const active = b >= n.beat;
   const done = active ? Math.min(1, (b - n.beat) / (n.end - n.beat)) : 0;
   const steps = Math.max(2, Math.ceil(pathLength(n.path) / 2));
@@ -186,22 +192,22 @@ function drawRun(c: Ctx, n: Extract<Note, { kind: 'run' }>, b: number, started: 
   // The head, until it has been pressed (or missed).
   const h = n.path[0];
   if (!started) {
-    disc(c, h.x, h.y, F.noteRadius, COLORS.text);
-    disc(c, h.x, h.y, F.noteRadius - 2, COLORS.run);
+    disc(c, h.x, h.y, NR(), COLORS.text);
+    disc(c, h.x, h.y, NR() - 2, COLORS.run);
     if (ring > 0) {
       circle(c, h.x, h.y, ring, COLORS.run);
       circle(c, h.x, h.y, ring + 1, COLORS.run);
     }
   }
   if (!active) {
-    tag(c, 'HOLD', h.x, Math.max(22, Math.round(h.y) - F.noteRadius - 13), COLORS.run);
+    tag(c, 'HOLD', h.x, Math.max(22, Math.round(h.y) - NR() - 13), COLORS.run);
     return;
   }
   // Riding it: the ring around the fish is the thing to stay inside. It goes red and
   // shouts the moment the button is up or the cursor has fallen off.
-  circle(c, fish.x, fish.y, F.followRadius, edge);
-  circle(c, fish.x, fish.y, F.followRadius + 1, edge);
-  const y = Math.max(22, Math.round(fish.y) - F.followRadius - 14);
+  circle(c, fish.x, fish.y, FR(), edge);
+  circle(c, fish.x, fish.y, FR() + 1, edge);
+  const y = Math.max(22, Math.round(fish.y) - FR() - 14);
   if (soon) return; // the LET GO tag at the end has the floor now
   if (following) tag(c, 'HOLD', fish.x, y, COLORS.run);
   else if (Math.floor(b * 4) % 2 === 0) tag(c, 'HOLD!', fish.x, y, COLORS.miss);
@@ -210,6 +216,7 @@ function drawRun(c: Ctx, n: Extract<Note, { kind: 'run' }>, b: number, started: 
 /** Notes, the fish and the meters. `t` is the audio time. */
 export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
   const F = TUNING.fight;
+  SC = look.scale ?? 1;
   const b = f.beat(t);
   const spb = 60 / f.timing.bpm;
   const fish = f.fishAt(t);
@@ -222,7 +229,7 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
     const until = (n.beat - b) * spb;
     if (until > F.approach) continue;
     const k = Math.max(0, until / F.approach);
-    const ring = F.noteRadius + 24 * k;
+    const ring = NR() + 24 * k;
     if (n.kind === 'run') {
       if (b > n.end) continue;
       drawRun(c, n, b, s.judged, until > 0 ? ring : 0, fish, look.following, f.endsInJump(i) ? (n.end - b) * spb : null);
@@ -233,21 +240,21 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
       // A jump is the orange end of the run before it, and is drawn with that run.
       const before = f.notes[i - 1];
       if (before && before.kind === 'run' && before.end === n.beat) continue;
-      circle(c, n.x, n.y, F.noteRadius + 2, COLORS.jump);
-      circle(c, n.x, n.y, F.noteRadius + 4, COLORS.jump);
+      circle(c, n.x, n.y, NR() + 2, COLORS.jump);
+      circle(c, n.x, n.y, NR() + 4, COLORS.jump);
       if (until > 0) circle(c, n.x, n.y, ring + 6, COLORS.jump);
-      textC(c, 'LET GO', n.x, n.y - F.noteRadius - 13, COLORS.jump);
+      textC(c, 'LET GO', n.x, n.y - NR() - 13, COLORS.jump);
       continue;
     }
     if (n.net) {
-      disc(c, n.x, n.y, F.noteRadius + 3, COLORS.accent);
-      circle(c, n.x, n.y, F.noteRadius + 5, COLORS.text);
+      disc(c, n.x, n.y, NR() + 3, COLORS.accent);
+      circle(c, n.x, n.y, NR() + 5, COLORS.text);
       textC(c, 'NET', n.x, n.y - 3, '#1b1d22');
       if (until > 0) circle(c, n.x, n.y, ring + 8, COLORS.accent);
       continue;
     }
-    disc(c, n.x, n.y, F.noteRadius - 3, COLORS.ring);
-    circle(c, n.x, n.y, F.noteRadius, COLORS.text);
+    disc(c, n.x, n.y, NR() - 3, COLORS.ring);
+    circle(c, n.x, n.y, NR(), COLORS.text);
     textC(c, String(n.n), n.x + 1, n.y - 2, '#1b1d22');
     if (until > 0) circle(c, n.x, n.y, ring, COLORS.ring);
     // A faint link to the next note, so the player can read where the fish goes.
