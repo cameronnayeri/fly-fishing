@@ -21,19 +21,35 @@ const state = (p) => p.evaluate(() => window.__game.lake.debug());
   await p.close();
 }
 
-// The boost: tapping SHIFT on the beat climbs the gears.
+// The boost, both versions.
 {
-  const p = await open(b, '?scene=pond&seed=3&bot=boost');
+  const p = await open(b, '?scene=pond&seed=3&bot=boost&boost=pulse');
   let top = 0;
-  let gear = 0;
-  for (let i = 0; i < 40; i++) {
+  let chain = 0;
+  for (let i = 0; i < 44; i++) {
     await sleep(150);
     const d = await state(p);
     top = Math.max(top, d.boat.speed);
-    gear = Math.max(gear, d.boat.gear);
+    chain = Math.max(chain, d.boat.chain);
   }
-  check(gear === 4, `tapping SHIFT on every beat reaches top gear (${gear})`);
+  check(chain >= 8, `PULSE: tapping SHIFT on every beat keeps the chain climbing (x${chain})`);
   check(top > 300, `and the boat goes more than twice as fast (top speed ${Math.round(top)})`);
+  check((await state(p)).boat.inLake, 'still on the water');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+{
+  const p = await open(b, '?scene=pond&seed=3&bot=boost&boost=sling');
+  let top = 0;
+  let streak = 0;
+  for (let i = 0; i < 44; i++) {
+    await sleep(150);
+    const d = await state(p);
+    top = Math.max(top, d.boat.speed);
+    streak = Math.max(streak, d.boat.streak);
+  }
+  check(streak >= 3, `SLING: winding up and letting go on the beat, back to back, builds a streak (x${streak})`);
+  check(top > 300, `and launches the boat (top speed ${Math.round(top)})`);
   check((await state(p)).boat.inLake, 'still on the water');
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
   await p.close();
@@ -61,18 +77,25 @@ async function untilCard(p, secs) {
   await p.reload();
   await p.keyboard.press('Shift');
   await p.waitForFunction(() => window.__game && window.__game.audioRunning(), null, { timeout: 10000 });
-  const { d, seen, maxView } = await untilCard(p, 40);
+  // An ordinary fish never puts up a card: play carries straight on.
+  const seen = new Set();
+  let maxView = 0;
+  let d = await state(p);
+  for (let i = 0; i < 200 && !(d.last && d.last.landed); i++) {
+    await sleep(200);
+    d = await state(p);
+    seen.add(d.mode);
+    maxView = Math.max(maxView, d.view);
+  }
   check(seen.has('cast') && seen.has('fish'), 'the bot cast on the beat and the fly landed');
-  check(seen.has('quick'), 'an ordinary fish is a quick yank');
-  check(d.mode === 'card' && d.card.landed && d.card.species === 'bluegill', 'the bluegill is in the boat');
-  // 2.2 The catch does not stay on the boat once the card is closed.
-  await p.evaluate(() => { const g = window.__game; g.input.botDriving = false; });
-  await sleep(700);
-  await p.mouse.click(720, 200);
-  await sleep(1500);
-  const after = await state(p);
-  check(after.mode !== 'card' && after.trophy === false, 'after the card is closed the catch is back in the water');
+  check(seen.has('quick'), 'an ordinary fish is played on its own rhythm');
+  check(d.last && d.last.landed && d.last.species === 'bluegill' && d.caught === 1, 'the bluegill is in the boat');
+  check(!seen.has('card'), 'with no card to click through');
   check(maxView === 0, 'the camera never left the boat for an ordinary fish');
+  await p.evaluate(() => { window.__game.input.botDriving = false; });
+  await sleep(3000);
+  const after = await state(p);
+  check(after.mode === 'drive' && after.trophy === false, 'and the catch goes back in the water by itself');
   // 1.8 The log survives leaving and coming back.
   await p.goto(GAME + '?scene=pondlog');
   await p.waitForFunction(() => window.__game && window.__game.scene === 'pondlog', null, { timeout: 10000 });

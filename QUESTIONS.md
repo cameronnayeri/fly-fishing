@@ -50,4 +50,13 @@ Open questions, each with the reading I picked so the build could keep going.
 18. **Casting "half the length": I halved how far a cast reaches** (and so how many
     strokes it takes). If you meant the line as drawn, or the time a cast takes, say so.
 19. **Boost needs W held.** Tapping SHIFT without the throttle only shows a hint.
+20. **Which boost?** PULSE and SLING are both in, B switches. When you have a
+    favorite, say so and the other goes. A blend is possible too (tap for surges,
+    hold for a launch).
+21. **Rounds in a rare fight only turn things up.** A real second mechanic per round
+    would make them more interesting still. Candidates: a round where the creature
+    tows you through a slalom of rocks, a round played on double time, a tug of war
+    you win by mashing on the beat. Pick one and it becomes a task.
+22. **Ordinary fish have no card any more.** You only see the full card for rare
+    catches. The log still records everything.
 

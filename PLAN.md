@@ -104,6 +104,36 @@ instrument and harmony to the track, so you are playing the fish's melody.
       Done when: unit tests show every voice is different, and every note and its
       harmony are on the chord of the bar.
 
+**GATE 1 (third pass, 2026-11-30).** Cameron played it. Notes: ordinary fish need to
+be more engaging without the big spectacle, since most catches are those; rare fights
+need to be more interesting, more over the top, and longer; the boost is cool but must
+stay satisfying many times in a row (maxing it out is flat), with two solutions to
+switch between.
+
+### Fourth pass (from Cameron's third set of notes)
+
+- [x] 4.1 Ordinary fish have a rhythm of their own (bluegill four on the floor, perch
+      with a double, pumpkinseed a gallop). Its dots slide in to the fish; click each as
+      it arrives. Every heave skips the fish across the water toward you. A big one
+      fights for a second bar. No card: a banner, the fish goes back in, keep fishing.
+      Clean catches and catches in a row are called out.
+      Done when: unit tests cover each rhythm, clicking it, and plain beats losing a
+      busier one; the bot lands one with no card and the catch leaves by itself
+      (browser test).
+- [x] 4.2 Rare fights are longer (half as long again or more) and come in three rounds:
+      each round the creature is bigger, pulls harder, the picture pumps harder, the
+      water turns, the jumps are higher and the phrases busier. The catch is launched
+      on the last beat and comes down on the boat on the next.
+      Done when: generated fights still pass every check at the new lengths (unit
+      tests); the fight bots still pass (browser test); a frame of the final round
+      shows the turned water (checked by eye).
+- [x] 4.3 Two boosts, switched with B. PULSE: tap every beat; each tap is its own surge
+      that fades before the next, the chain never tops out, every fourth is a NITRO
+      that lifts the boat out of the water. SLING: hold to wind up for whole beats, let
+      go on a beat to launch; back-to-back launches build a streak.
+      Done when: unit tests cover both; bots reach a long chain and a streak, each
+      past 300 (browser test).
+
 **GATE 1 again. Stop.** Cameron plays for 15 minutes. The questions: is driving and casting
 pleasant, is the fight exciting, and is being dragged around funny?
 

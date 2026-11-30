@@ -33,13 +33,18 @@ export function boostKick(b: Boat, gear: number): void {
   b.speed = Math.min(topSpeed(gear), Math.max(b.speed, 0) + B.boostKick);
 }
 
+/** A shove forward, to at most `cap`. How a boost tap or launch is delivered. */
+export function shove(b: Boat, amount: number, cap: number = B.boostSpeed): void {
+  b.speed = Math.min(cap, Math.max(b.speed, 0) + amount);
+}
+
 /**
  * One step under power. `throttle` and `steer` are -1..1. `surge` scales the engine for
  * this instant (it pulses with the beat). `extraDrag` settles the boat while fishing.
  * `gear` is the boost gear (0 = none, up to boat.boostLevels; see lake/boost.ts): it only
  * does anything going forward. Returns true if it bumped into something.
  */
-export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, gear = 0): boolean {
+export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, gear = 0, coast: number = B.coast): boolean {
   const g = throttle > 0 ? Math.max(0, Math.min(1, gear / B.boostLevels)) : 0;
   b.boosting = g > 0;
   const before = b.speed;
@@ -49,7 +54,7 @@ export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, 
   const top = topSpeed(gear, throttle);
   // Coming off the boost it eases back to cruising speed instead of stopping dead.
   // The engine cannot push it past the top speed; anything above that is only left over.
-  if (b.speed > top) b.speed = Math.max(top, Math.min(b.speed, before - (before - top) * Math.min(1, 2.5 * dt)));
+  if (b.speed > top) b.speed = Math.max(top, Math.min(b.speed, before - (before - top) * Math.min(1, coast * dt)));
   b.speed = Math.max(-B.maxSpeed * 0.4, Math.min(B.boostSpeed, b.speed));
   // A boat steers with water moving past it: it turns best at speed, and backwards in reverse.
   const k = Math.min(1, Math.abs(b.speed) / (B.maxSpeed * 0.5));

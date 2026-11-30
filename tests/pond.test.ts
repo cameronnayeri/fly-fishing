@@ -6,8 +6,8 @@ import { BOAT_CLEAR, FIELD, inLake, LAKE_R, NET, pushOut, ROCKS, SPOTS, START } 
 import { PHRASES } from '../src/data/fish';
 import { POND, POND_ORDER } from '../src/data/pond';
 import { generatePattern, noteEnd, noteEndBeat, noteStart } from '../src/fight/patterns';
-import { boostKick, driveBoat, makeBoat, topSpeed, towBoat, tug, tugDir } from '../src/lake/boat';
-import { BoostChain } from '../src/lake/boost';
+import { boostKick, driveBoat, makeBoat, shove, topSpeed, towBoat, tug, tugDir } from '../src/lake/boat';
+import { PulseBoost, SlingBoost } from '../src/lake/boost';
 import { ladder, pitchFor } from '../src/lake/voice';
 import { makePondFish, orbitRadius, stepPondFish } from '../src/lake/pondfish';
 import { loadPond, POND_KEY, tally, writePond } from '../src/lake/pond-save';
@@ -181,45 +181,99 @@ describe('the boat', () => {
   });
 });
 
-describe('the boost is a rhythm game', () => {
+describe('the boost is a rhythm game, two ways', () => {
   const timing = { bpm: 110, beat0: 1 };
   const at = (b: number) => beatTime(timing, b);
 
-  it('a tap on each beat climbs the gears to the top and stays there', () => {
-    const c = new BoostChain(timing, 0);
-    for (let i = 0; i < B.boostLevels + 3; i++) {
-      expect(c.press(at(8 + i) + 0.01)).toBe('perfect');
-      expect(c.level).toBe(Math.min(B.boostLevels, i + 1));
-      for (let t = at(8 + i) + 0.02; t < at(9 + i) - 0.02; t += 1 / 120) expect(c.tick(t)).toBe(false);
+  it('PULSE: every tap on the beat adds to a chain with no top, and every fourth is a nitro', () => {
+    const c = new PulseBoost(timing, 0);
+    let last = 0;
+    for (let i = 1; i <= 12; i++) {
+      const r = c.press(at(7 + i) + 0.01)!;
+      expect(r.j).toBe('perfect');
+      expect(r.chain).toBe(i);
+      expect(r.nitro).toBe(i % B.nitroEvery === 0);
+      const k = c.kick();
+      if (r.nitro) expect(k).toBeGreaterThan(last * 1.4);
+      else if (i > 1 && i <= 10 && (i - 1) % B.nitroEvery !== 0) expect(k).toBeGreaterThan(last);
+      last = k;
+      for (let t = at(7 + i) + 0.02; t < at(8 + i) - 0.02; t += 1 / 120) expect(c.tick(t)).toBe(false);
     }
   });
 
-  it('a second tap on the same beat does nothing', () => {
-    const c = new BoostChain(timing, 0);
+  it('PULSE: a double tap does nothing, a skipped beat halves the chain, an off-beat tap ends it', () => {
+    const c = new PulseBoost(timing, 0);
     c.press(at(8));
     expect(c.press(at(8) + 0.03)).toBeNull();
-    expect(c.level).toBe(1);
-  });
-
-  it('a skipped beat drops one gear at a time', () => {
-    const c = new BoostChain(timing, 0);
-    for (let i = 0; i < 3; i++) c.press(at(8 + i));
-    expect(c.level).toBe(3);
+    for (let i = 1; i < 8; i++) c.press(at(8 + i));
+    expect(c.chain).toBe(8);
     let drops = 0;
-    for (let t = at(10); t < at(12.5); t += 1 / 120) if (c.tick(t)) drops++;
-    expect(drops).toBe(2);
-    expect(c.level).toBe(1);
-    for (let t = at(12.5); t < at(16); t += 1 / 120) c.tick(t);
-    expect(c.level).toBe(0);
+    for (let t = at(15); t < at(16.5); t += 1 / 120) if (c.tick(t)) drops++;
+    expect(drops).toBe(1);
+    expect(c.chain).toBe(4);
+    expect(c.press(at(17.5))!.j).toBe('miss');
+    expect(c.chain).toBe(0);
   });
 
-  it('a tap off the beat loses the lot, and the latency offset is respected', () => {
-    const c = new BoostChain(timing, 0.05);
-    c.press(at(8) + 0.05);
-    c.press(at(9) + 0.05);
-    expect(c.level).toBe(2);
-    expect(c.press(at(9.5) + 0.05)).toBe('miss');
-    expect(c.level).toBe(0);
+  it('PULSE: tapping every beat keeps the boat well above cruising, surging on each tap', () => {
+    const lane = clearLane(2400);
+    const b = makeBoat(lane.pos, lane.heading);
+    b.speed = B.maxSpeed;
+    const c = new PulseBoost(timing, 0);
+    const spb = 60 / timing.bpm;
+    let low = 999;
+    let high = 0;
+    for (let beat = 0; beat < 12; beat++) {
+      c.press(at(8 + beat));
+      const before = b.speed;
+      shove(b, c.kick());
+      expect(b.speed).toBeGreaterThan(before + 40);
+      for (let i = 0; i < Math.round(spb * 60); i++) driveBoat(b, 1, 0, dt, 1, 0, 0, B.pulseCoast);
+      if (beat >= 6) {
+        low = Math.min(low, b.speed);
+        high = Math.max(high, b.speed);
+      }
+    }
+    expect(low).toBeGreaterThan(B.maxSpeed * 1.5);
+    expect(high).toBeLessThanOrEqual(B.boostSpeed);
+  });
+
+  it('SLING: wind up for whole beats, let go on the beat; longer is stronger, off the beat fizzles', () => {
+    const s = new SlingBoost(timing, 0);
+    const speeds: number[] = [];
+    for (let power = 1; power <= B.slingMax; power++) {
+      s.reset();
+      s.down(at(20));
+      expect(s.held(at(20 + power))).toBeCloseTo(power, 5);
+      const r = s.up(at(20 + power) + 0.01)!;
+      expect(r.j).toBe('perfect');
+      expect(r.power).toBe(power);
+      speeds.push(s.speed(r.power, r.streak));
+    }
+    for (let i = 1; i < speeds.length; i++) expect(speeds[i]).toBeGreaterThan(speeds[i - 1] + 30);
+    s.reset();
+    s.down(at(30));
+    const f = s.up(at(31.5))!;
+    expect(f.j).toBe('miss');
+    expect(f.power).toBe(0);
+    expect(s.up(at(32))).toBeNull(); // nothing wound up
+    // It cannot be wound past the top.
+    s.down(at(40));
+    expect(s.up(at(49))!.power).toBe(B.slingMax);
+  });
+
+  it('SLING: launches back to back build a streak, and a pause ends it', () => {
+    const s = new SlingBoost(timing, 0);
+    let beat = 8;
+    for (let n = 1; n <= 4; n++) {
+      s.down(at(beat) + 0.03);
+      beat += 2;
+      const r = s.up(at(beat))!;
+      expect(r.streak).toBe(n);
+    }
+    expect(s.speed(2, 4)).toBeGreaterThan(s.speed(2, 1));
+    s.down(at(beat + 6));
+    expect(s.up(at(beat + 8))!.streak).toBe(1);
   });
 });
 
@@ -355,6 +409,52 @@ describe('the quick yank', () => {
     for (let t = at(7); t < at(12) && !q.done; t += 1 / 120) if (q.tick(t)) misses++;
     expect(q.done).toBe('lost');
     expect(misses).toBe(TUNING.quick.missesAllowed + 1);
+  });
+
+  it('every ordinary fish has a rhythm of its own, on whole and half beats, inside a bar', () => {
+    const seen = new Set<string>();
+    for (const key of POND_ORDER) {
+      const sp = POND[key];
+      if (sp.fight) {
+        expect(sp.yank).toBeUndefined();
+        continue;
+      }
+      const y = sp.yank!;
+      expect(y.length).toBeGreaterThanOrEqual(4);
+      expect(y[0]).toBe(0);
+      for (let i = 0; i < y.length; i++) {
+        expect(y[i] * 2).toBe(Math.round(y[i] * 2));
+        expect(y[i]).toBeLessThan(4);
+        if (i) expect(y[i]).toBeGreaterThan(y[i - 1]);
+      }
+      expect(seen.has(y.join())).toBe(false);
+      seen.add(y.join());
+    }
+  });
+
+  it('a fish with a rhythm is landed by clicking that rhythm, and a click belongs to the nearer note', () => {
+    const pat = [0, 1, 1.5, 2, 3];
+    const q = new QuickReel(timing, 0, 8, 0, pat);
+    expect(q.upcoming()).toEqual(pat.map((b) => 8 + b));
+    for (const b of pat) {
+      expect(q.nextBeat()).toBe(8 + b);
+      expect(q.press(at(8 + b) - 0.01)).toBe('perfect');
+    }
+    expect(q.done).toBe('landed');
+    expect(q.clean()).toBe(true);
+    // Clicking the one-and-a-half early (right on beat one, already used) does not count against it.
+    const r = new QuickReel(timing, 0, 8, 0, pat);
+    r.press(at(8));
+    r.press(at(9));
+    expect(r.press(at(9) + 0.05)).toBeNull();
+    expect(r.misses).toBe(0);
+    // Plain quarter notes against a busier rhythm lose it.
+    const lazy = new QuickReel(timing, 0, 8, 0, [0, 0.5, 1, 2, 2.5, 3]);
+    for (let t = at(7.5); t < at(12) && !lazy.done; t += 1 / 240) {
+      for (const b of [8, 9, 10, 11]) if (Math.abs(t - at(b)) < 1 / 480) lazy.press(t);
+      lazy.tick(t);
+    }
+    expect(lazy.done).toBe('lost');
   });
 
   it('a click well before the beat is ignored, and the latency offset is respected', () => {

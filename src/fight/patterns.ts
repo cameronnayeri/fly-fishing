@@ -39,6 +39,7 @@ export interface PatternInput {
    * least `min` px, and nothing but the net comes below `maxY` (toward the boat).
    */
   swing?: { axis: number; min: number; maxY: number };
+  escalate?: boolean; // the fight builds: busy phrases get likelier, and easy ones rarer, as it goes on
 }
 
 /** Where a note starts and ends, for chaining moves. */
@@ -48,6 +49,15 @@ export const noteEndBeat = (n: Note): number => (n.kind === 'run' ? n.end : n.be
 
 export function seedFor(species: string, size: Size, extra = 0): number {
   return hashStr(`${species}:${size}:${extra}`);
+}
+
+const BUSY = ['dbl2', 'trip', 'gallop', 'run3', 'runrun'];
+const EASY = ['q3', 'q4'];
+/** Phrase weights `k` (0..1) of the way through a fight that builds. */
+function build(w: Record<string, number>, k: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [name, v] of Object.entries(w)) out[name] = v * (BUSY.includes(name) ? 1 + 2 * k : EASY.includes(name) ? 1 - 0.7 * k : 1);
+  return out;
 }
 
 /** px: how far out from the boat's line a swing lands at most. */
@@ -133,7 +143,7 @@ export function generatePattern(inp: PatternInput): Note[] {
     const anchor = anchorAt(Math.max(0, ph));
     const range = rangeAt(Math.max(0, ph));
     const last = ph === phraseCount - 1;
-    const name = last ? 'net' : jumpAt.has(ph) ? 'jump' : ph === 0 ? 'open' : pickWeighted(r, cfg.phrases);
+    const name = last ? 'net' : jumpAt.has(ph) ? 'jump' : ph === 0 ? 'open' : pickWeighted(r, inp.escalate ? build(cfg.phrases, k(Math.max(0, ph))) : cfg.phrases);
     const events =
       ph < 0
         ? PICKUPS[pickup]

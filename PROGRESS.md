@@ -1,31 +1,33 @@
 # Progress log
 
-## For Cameron (GATE 1 again: the third Pond Monsters build is ready to play)
+## For Cameron (GATE 1 again: the fourth Pond Monsters build is ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls, **ESC** goes back to the menu,
 **M** mutes. If you have not calibrated on this computer, do "Calibrate timing" first.
 
 **What changed since the build you played**
-- **Everything is about twice as exaggerated.** One dial, `juice.amount`, drives shake,
-  splashes, the beat pump, the boat's bob and lean, jump height and callouts. Tugs,
-  creature sizes and the boost were turned up with it.
-- **Boost is a rhythm game.** Hold W and tap SHIFT on the beat: a kick. Tap the next
-  beat too: second gear. Four beats in a row is MAX. Skip a beat and you drop a gear;
-  tap off the beat and it sputters out. The little ring by the pips closes on each beat.
-- **Casts are half as long.**
-- **The fight is big swings.** Every on-the-beat note lands on the other side of the
-  boat's line: left, right, left, level or ahead, never back toward you. Only the net
-  brings it in. Notes are bigger. There are streaks behind the fish, a boom and a ring
-  where it stops, the side of the screen it swung to flashes, and the camera gets shoved.
-- **A hold is the big one.** The fish swings right round the boat and the whole view
-  and the boat turn half a circle with it.
-- **Each rare creature has a voice.** Hitting its notes plays its melody over the main
-  track, in its own instrument with its own harmony: low on the left of the screen,
-  high on the right, always on the chord of the bar. A miss is a gap in the tune.
+- **Ordinary fish each have their own rhythm.** Bluegill is four on the floor, perch has
+  a double in the middle, pumpkinseed gallops. The dots slide in to the fish from the
+  right; click as each one gets there. Every heave skips the fish across the water at
+  you. A big one of its kind fights for a second bar.
+- **No card for ordinary fish.** A banner at the top, the fish goes back over the side
+  by itself, and you are already fishing again. It calls out a clean catch and how
+  many you have landed in a row.
+- **Rare fights are longer and have three rounds.** ROUND 2 and FINAL ROUND: each time
+  the creature is bigger, pulls harder, jumps higher, the picture pumps harder, the
+  water turns, and the patterns get busier. On the last note it is launched and comes
+  down on the boat exactly one beat later.
+- **Two boosts. B switches between them while you drive.**
+  - **PULSE:** hold W, tap SHIFT on every beat. Each tap is its own surge that fades
+    before the next one, so you feel every one. The chain never tops out, and every
+    fourth tap in a row is a NITRO that lifts the boat out of the water.
+  - **SLING:** hold W, hold SHIFT to wind up (the pips fill, one per beat), let go on a
+    beat to launch. Longer wind-up, bigger launch. Start winding again straight away
+    and the launches build a streak.
 
 **The loop**
-- **W / S** throttle and reverse, **A / D** steer, **SHIFT on the beat** boosts. The boat has weight.
+- **W / S** throttle and reverse, **A / D** steer, **SHIFT** boosts (two kinds, **B** switches). The boat has weight.
 - Fish are the dark shadows. Bigger shadow, bigger fish. Bubbles mean a monster.
 - Ease off, aim the mouse at the water near a shadow, and **CLICK on the beat**. Keep
   clicking every beat: back, forward, back, forward. The mark on the water tells you
@@ -33,7 +35,7 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - Fly is down: **SPACE on the beat** strips it. A fish that is interested shows a
   little bar. Off the beat scares it.
 - A ring closes on the fly: **CLICK on that beat** to set the hook.
-- Ordinary fish: CLICK on the next three beats and it is in the boat.
+- Ordinary fish: click its rhythm as the dots reach it, and it is in the boat.
 - Rare fish and monsters: the camera goes overhead and it is the rhythm fight you know.
   The fish tows the boat while you play. Miss too much and it is gone.
 - W or S while the fly is out reels in and drives off.
@@ -60,7 +62,15 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 **Feel knobs** (all in `src/tuning.ts`, each with a one-line note)
 - `boat.accel` (170), `boat.maxSpeed` (130), `boat.drag` (1.1), `boat.turn` (1.7).
 - `juice.amount` (2): how exaggerated everything is. 1 is the first build.
-- `boat.boostLevels` (4), `boat.boostSpeed` (400, top gear), `boat.boostKick` (70).
+- `boat.boostMode` ('pulse' or 'sling'): which boost you start with.
+- PULSE: `boat.boostKick` (85, each surge), `boat.pulseCoast` (1.25, how fast a surge
+  fades; lower is smoother), `boat.nitroEvery` (4), `boat.nitro` (1.8).
+- SLING: `boat.slingBase` (60) plus `boat.slingPer` (80) per beat wound, `boat.slingMax`
+  (4 beats), `boat.slingCoast` (0.75).
+- `boat.boostSpeed` (470): the fastest either can make the boat go. `boat.hop` (150).
+- `quick.bigAt` (0.7): how big a fish has to be for a second bar. The rhythms
+  themselves are `yank` in `src/data/pond.ts`.
+- Fight lengths are `beats` in the same file (24 for the bass up to 56 for Lanternjaw).
 - `pond.maxLine` (165): the longest cast.
 - `pond.swingSpeed` (430): how far the fish may jump between notes. Lower is gentler.
   `pond.swingMin` (95), `pond.noteScale` (1.6, how big the notes are).
@@ -105,6 +115,13 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
   one dial if it is too much.
 - Missed notes are silent, so a bad fight sounds thin. That is the idea, but it may
   feel like the sound is broken rather than like a missed note.
+- A long fight near the shore can swing the fish over dry land. It still plays, but
+  it looks wrong. Fights started in open water do not get there.
+- The three rounds change how the fight looks and pulls, and make later phrases
+  busier. They do not add a new thing to do. If the rounds should each have their own
+  move, that is the next step (see QUESTIONS).
+- Whether PULSE or SLING is the better boost is exactly what I cannot judge without
+  hands on it. Both are complete; the loser is one file to delete.
 - A fish hooked behind the boat is brought round in front of it as the camera goes up,
   because on the fight screen the fish is always above the boat.
 - The music is still the placeholder loop.
@@ -180,3 +197,9 @@ Nothing.
   fish adds an instrument and harmony so the player plays its melody.
 - 2026-11-30 Third pass (PLAN 3.1 to 3.6). `npm run verify` green: typecheck, 102 unit
   tests, single-file build, 6 browser tests.
+- 2026-11-30 Cameron's notes on the third build: ordinary fish more engaging without
+  spectacle; rare fights more interesting, over the top and longer; boost should stay
+  satisfying repeated, with two options to toggle.
+- 2026-11-30 Fourth pass (PLAN 4.1 to 4.3). `npm run verify` green: typecheck, 105 unit
+  tests, single-file build, 6 browser tests.
+

@@ -122,10 +122,20 @@ export const TUNING = {
     castDrag: 3.5, // extra drag while you are casting or fishing, so it settles
     surge: 0.45, // how much the throttle pulses with the beat (0 = steady)
     bob: 1.6, // units the boat dips on each beat
-    boostLevels: 4, // gears of boost: one for each beat in a row you tap SHIFT on
-    boostSpeed: 400, // top speed in the top gear
-    boostAccel: 3, // how many times harder the engine pushes in the top gear
-    boostKick: 70, // speed added the instant you tap on the beat
+    boostMode: 'pulse' as 'pulse' | 'sling', // which boost you start with (B switches in the game). See src/lake/boost.ts
+    boostLevels: 4, // (older gear model, kept for its tests)
+    boostSpeed: 470, // the fastest any boost can make the boat go
+    boostAccel: 3, // (older gear model)
+    boostKick: 85, // PULSE: speed added by a tap on the beat, before the chain grows it
+    nitroEvery: 4, // PULSE: every this many taps in a row is a nitro
+    nitro: 1.8, // PULSE: how many times bigger a nitro surge is
+    pulseCoast: 1.25, // PULSE: how quickly a surge fades (per second). Lower = smoother and faster overall
+    slingMax: 4, // SLING: the most beats you can wind up
+    slingBase: 60, // SLING: speed of the weakest launch, on top of
+    slingPer: 80, // SLING: this much per beat wound up
+    slingCoast: 0.75, // SLING: how quickly a launch fades (per second)
+    coast: 2.5, // how quickly any speed above cruising fades with no boost at all
+    hop: 150, // how hard the boat jumps on a nitro or a big launch
   },
 
   camera: {
@@ -173,7 +183,9 @@ export const TUNING = {
   },
 
   quick: {
-    beats: 3, // on-beat clicks to yank an ordinary fish into the boat
+    beats: 3, // (fallback) clicks to land a fish that has no rhythm of its own in data/pond.ts
+    bigAt: 0.7, // a fish in the top part of its size range fights for a second bar
+    toast: 2.6, // seconds the little catch banner stays up
     missesAllowed: 1, // this many misses and it is still yours; one more and it throws the hook
   },
 
