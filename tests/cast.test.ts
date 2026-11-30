@@ -29,7 +29,7 @@ describe('rhythm cast', () => {
     expect(r.dir).toBe('forward');
     expect(c.line).toBeGreaterThanOrEqual(target - C.slack);
     expect(c.active).toBe(false);
-    expect(kinds.length).toBeLessThanOrEqual(7);
+    expect(kinds.length).toBeLessThanOrEqual(4);
   });
 
   it('strokesLeft predicts the taps needed and always ends on a forward stroke', () => {
@@ -48,11 +48,59 @@ describe('rhythm cast', () => {
     }
   });
 
-  it('a first tap off the beat does not start the cast', () => {
+  it('a first tap off the beat still starts the cast, as a sloppy stroke', () => {
     const c = new CastPhrase(timing, 0);
-    expect(c.press(at(3.5), 200).kind).toBe('offbeat');
-    expect(c.active).toBe(false);
+    const r = c.press(at(3.4), 200);
+    expect(r.kind).toBe('start');
+    expect(r.judgement).toBe('miss');
+    expect(c.active).toBe(true);
     expect(c.line).toBe(C.startLine);
+    // One more bad stroke and it collapses.
+    expect(c.press(at(4.4), 200).kind).toBe('collapse');
+  });
+
+  it('a haul halfway between strokes adds line, once per stroke', () => {
+    const c = new CastPhrase(timing, 0);
+    c.press(at(0), 340);
+    const before = c.line;
+    expect(c.haul(at(0.5))).toBe('perfect');
+    expect(c.line).toBe(before + C.haulPerfect);
+    expect(c.haul(at(0.5) + 0.01)).toBeNull(); // already hauled this stroke
+    c.press(at(1), 340);
+    expect(c.haul(at(1.5) + 0.06)).toBe('good');
+    expect(c.haul(at(1.2))).toBeNull();
+  });
+
+  it('a mistimed haul adds nothing and costs nothing', () => {
+    const c = new CastPhrase(timing, 0);
+    c.press(at(0), 340);
+    const before = c.line;
+    expect(c.haul(at(0.5) + 0.14)).toBe('miss');
+    expect(c.haul(at(0.05))).toBeNull(); // nowhere near: not even counted
+    expect(c.line).toBe(before);
+    expect(c.missesInRow).toBe(0);
+  });
+
+  it('hauling gets a long cast out in fewer strokes', () => {
+    const strokes = (haul: boolean) => {
+      const c = new CastPhrase(timing, 0);
+      for (let b = 0; b < 40; b++) {
+        const r = c.press(at(b), 330);
+        if (r.kind === 'deliver') return b + 1;
+        if (haul) c.haul(at(b + 0.5));
+      }
+      return 99;
+    };
+    expect(strokes(true)).toBeLessThan(strokes(false));
+    expect(strokes(false)).toBeLessThanOrEqual(6);
+  });
+
+  it('clean strokes in a row build a streak; a miss resets it', () => {
+    const c = new CastPhrase(timing, 0);
+    for (let b = 0; b < 3; b++) c.press(at(b), 340);
+    expect(c.streak).toBe(3);
+    c.press(at(3) + 0.15, 340);
+    expect(c.streak).toBe(0);
   });
 
   it('a mistimed stroke loses line; two in a row collapse the cast', () => {

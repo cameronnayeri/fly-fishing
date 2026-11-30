@@ -10,4 +10,6 @@ export interface FlyPattern {
 
 export const FLIES: Record<string, FlyPattern> = {
   woolly: { key: 'woolly', name: 'Woolly Bugger', family: 'streamer' },
+  // Anything tied at the sandbox bench. Its name comes from the fly itself.
+  custom: { key: 'custom', name: 'Your fly', family: 'streamer' },
 };

@@ -133,6 +133,47 @@ not been edited (see QUESTIONS.md).
       the last note is the net (unit test); a perfect bot lands every size; an idle bot,
       a late bot and a bot that aims wide all lose a large trout (unit + browser tests).
 
+**GATE 1 (second pass, 2026-11-30).** Cameron played it. Notes: "not bad", but tying
+should be a sandbox that can be done any way the player wants, and a real 3D sim instead
+of a staged one; the fight needs more juice and clearer feedback that hits are getting
+the fish (try a fish meter that reveals the fish); casting is satisfying but should be
+snappier, like the real thing, so you can get into a flow.
+
+### 1F. Third pass (from Cameron's second set of Gate 1 notes)
+
+The design for this pass is in PROGRESS.md ("Third pass design"). It replaces the second
+pass tying design entirely and adds to the river and fight. SPEC.md is still unedited.
+
+- [x] 3.1 The fly as a simulation (`src/tying/model.ts`, pure). Strands wind around the
+      shank from where their free end is, unwind when it comes back, land where the hand
+      is, and build up on what is under them. Thread is what holds materials on;
+      anything untied falls off or unravels. Scissors cut anywhere.
+      Done when: unit tests cover winding both ways at 7 to 120 samples per turn,
+      unwinding to nothing, build-up, locking under later wraps, running out, tie-in,
+      tie-off, unravelling, trimming, and reading a finished fly.
+- [x] 3.2 Sandbox bench. No steps. Drag materials on, hold any loose end and circle to
+      wind it, snip, turn the vise (wheel, Q/E), look around (right-drag), four colors,
+      four materials. One hint line that suggests and never requires. An optional
+      recipe card.
+      Done when: a bot ties a recognised Woolly Bugger through the same mouse path a
+      player uses, and a bot that never uses thread ends with a bare hook (browser test).
+- [x] 3.3 The fly is what you made. Movement, profile and build are read off the model;
+      the bench names what it looks like; the fly box draws it from its own makeup;
+      movement and profile change how fish respond.
+      Done when: a neat bugger scores above 85 build and an untied one below 60 (unit
+      test); the saved fly carries its look and stats (browser test).
+- [x] 3.4 Cast, snappier. Rod hand on the mouse, line hand on SPACE. Faster line gain,
+      a real unrolling loop, rod flex, a whip-crack per stroke, optional hauls between
+      strokes, and a click during the retrieve goes straight into the next back cast.
+      Done when: unit tests cover hauls and the sloppy start; a full-length cast is at
+      most 6 strokes; the on-beat and off-beat bots still pass (browser test).
+- [x] 3.5 Fight feedback. Every hit tugs the fish toward the rod, throws spray that
+      way, flashes the line and the fish, rattles the reel and bumps the combo. A
+      portrait fills in from the tail as the fish is won, and the fish in the water
+      comes up from a dark shape into full color.
+      Done when: the caught meter reaches 1 only on a clean fight (covered by the fight
+      tests), and the fight bots still pass.
+
 **GATE 1 again. Stop.** Cameron plays for 15 minutes. The question: does he want another
 fish? His notes decide whether Step 1 gets another pass or Step 2 starts.
 

@@ -149,6 +149,36 @@ export const sfx = {
     hiss(now(), 0.16, 0.16 + quality * 0.08, forward ? 1500 : 950, undefined, 2);
     if (quality > 0) tone(forward ? 660 : 440, now(), 0.05, 0.035 + quality * 0.02, 'triangle');
   },
+  /** A cast stroke: line cracking through the air. Fast attack, pitch sweeping the way the line goes. */
+  whip: (forward: boolean, quality: number, length: number) => {
+    const c = audio();
+    const t = now();
+    const src = c.createBufferSource();
+    src.buffer = noise();
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 2.4;
+    const lo = 700 - length * 250;
+    const hi = 2600 - length * 600;
+    f.frequency.setValueAtTime(forward ? lo : hi, t);
+    f.frequency.exponentialRampToValueAtTime(forward ? hi : lo, t + 0.11);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.2 + quality * 0.16, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14 + length * 0.08);
+    src.connect(f).connect(g).connect(out());
+    src.start(t, Math.random() * 0.4);
+    src.stop(t + 0.3);
+    if (quality >= 1) tone(forward ? 880 : 587.33, t, 0.045, 0.045, 'triangle');
+  },
+  haul: (perfect: boolean) => {
+    hiss(now(), 0.05, perfect ? 0.2 : 0.12, 3400, undefined, 4);
+    tone(perfect ? 1318.51 : 987.77, now(), 0.03, 0.035, 'triangle');
+  },
+  /** The reel taking line: a short rattle of clicks. */
+  reel: (n: number) => {
+    for (let i = 0; i < n; i++) tone(1900 + i * 120, now() + i * 0.022, 0.012, 0.03, 'square');
+  },
   tangle: () => {
     tone(150, now(), 0.14, 0.12, 'sawtooth');
     hiss(now(), 0.1, 0.2, 500);

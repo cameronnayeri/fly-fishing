@@ -53,15 +53,18 @@ function moveToward(f: RiverFish, to: P, speed: number, dt: number): number {
   return d - step;
 }
 
-/** Advances one fish. `fly` is the fly's position if one is in the water. */
-export function stepFish(f: RiverFish, t: number, dt: number, fly: P | null): void {
+/**
+ * Advances one fish. `fly` is the fly's position if one is in the water. `sight` scales
+ * how far away the fish notices it (a fly with more movement is seen from farther).
+ */
+export function stepFish(f: RiverFish, t: number, dt: number, fly: P | null, sight = 1): void {
   switch (f.state) {
     case 'hold': {
       const goal = { x: f.home.x + Math.sin(t * 1.3 + f.phase) * 2, y: f.home.y + Math.cos(t * 0.9 + f.phase) * 1.2 };
       moveToward(f, goal, 12, dt);
       f.heading = turnToward(f.heading, upstream(f.pos), 3 * dt);
       f.interest = 0;
-      if (fly && t >= f.waryUntil && dist(fly, f.pos) <= A.vision[f.size]) {
+      if (fly && t >= f.waryUntil && dist(fly, f.pos) <= A.vision[f.size] * sight) {
         f.state = 'follow';
         f.interest = 0.05;
       }
@@ -117,8 +120,11 @@ export function spook(f: RiverFish, from: P, t: number, wary: number = A.spookTi
   f.interest = 0;
 }
 
-/** The player stripped the fly. Returns what this fish made of it. */
-export function onStrip(f: RiverFish, j: Judgement, fly: P, t: number): 'none' | 'gain' | 'strike' | 'spook' {
+/**
+ * The player stripped the fly. Returns what this fish made of it. `appeal` scales how
+ * convincing each good strip is (a fly with more profile convinces bigger fish sooner).
+ */
+export function onStrip(f: RiverFish, j: Judgement, fly: P, t: number, appeal = 1): 'none' | 'gain' | 'strike' | 'spook' {
   if (f.state !== 'follow') return 'none';
   if (j === 'miss') {
     f.interest -= A.lossMiss;
@@ -128,7 +134,7 @@ export function onStrip(f: RiverFish, j: Judgement, fly: P, t: number): 'none' |
     }
     return 'none';
   }
-  f.interest += (j === 'perfect' ? A.gainPerfect : A.gainGood) * A.sizeGain[f.size];
+  f.interest += (j === 'perfect' ? A.gainPerfect : A.gainGood) * A.sizeGain[f.size] * (f.size === 'small' ? 1 : appeal);
   if (f.interest >= 1) {
     f.interest = 1;
     return 'strike';

@@ -25,6 +25,8 @@ class Input {
   x = 240;
   y = 135;
   down = new Set<string>();
+  /** Mouse wheel movement since the last drainWheel(). */
+  wheel = 0;
   private queue: Press[] = [];
   private moves: MoveSample[] = [];
   /** When true the bot drives input and real mouse moves are ignored. */
@@ -52,6 +54,14 @@ class Input {
       this.release('Mouse' + e.button, eventToAudioTime(e.timeStamp));
     });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        if (!this.botDriving) this.wheel += e.deltaY;
+      },
+      { passive: false },
+    );
     el.addEventListener('keydown', (e) => {
       unlockAudio();
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
@@ -103,6 +113,12 @@ class Input {
     return m;
   }
 
+  drainWheel(): number {
+    const w = this.wheel;
+    this.wheel = 0;
+    return w;
+  }
+
   isDown(...keys: string[]): boolean {
     return keys.some((k) => this.down.has(k));
   }
@@ -110,6 +126,7 @@ class Input {
   clear(): void {
     this.queue = [];
     this.moves = [];
+    this.wheel = 0;
   }
 }
 

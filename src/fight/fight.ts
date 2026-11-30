@@ -186,6 +186,24 @@ export class Fight {
     return this.notes.every((n, i) => this.states[i].judged && this.states[i].ticksDone >= this.ticksOf(n));
   }
 
+  /**
+   * 0..1: how much of the fish you have won so far. Every hit adds to it; a perfect
+   * fight reaches 1 on the last note. This drives the fish coming into view.
+   */
+  caught(): number {
+    let got = 0;
+    let max = 0;
+    this.notes.forEach((n, i) => {
+      const st = this.states[i];
+      max += 1;
+      got += st.result === 'perfect' ? 1 : st.result === 'good' ? 0.7 : 0;
+      const ticks = this.ticksOf(n);
+      max += ticks * 0.5;
+      got += st.ticksHit * 0.5;
+    });
+    return max ? got / max : 0;
+  }
+
   /** 0..100: how clean the fight was. */
   accuracy(): number {
     let got = 0;

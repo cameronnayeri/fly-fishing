@@ -19,7 +19,7 @@ export class MenuScene implements Scene {
   controls = ['Mouse  point and click', 'Up / Down  choose', 'Enter  open'];
   private sel = 0;
   private items: Item[] = [
-    { label: 'Tie a fly', note: () => 'Woolly Bugger at the bench', go: () => scenes.goto('tying') },
+    { label: 'Tie a fly', note: () => 'the bench: tie anything you like', go: () => scenes.goto('tying') },
     { label: 'Fly box', note: () => `${save.flies.length} flies tied`, go: () => scenes.goto('flybox') },
     { label: 'Go fishing', note: () => 'The river', go: () => scenes.goto('flybox', { then: 'river' }) },
     { label: 'Catch log', note: () => `${save.catches.length} fish landed`, go: () => scenes.goto('log') },

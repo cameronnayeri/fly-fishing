@@ -4,9 +4,13 @@
 export interface Fly {
   id: string;
   pattern: string; // key into data/flies.ts
-  grade: number; // 0..100
-  stamp: string; // one-word grade stamp
+  name?: string; // what the bench thought it looked like
+  grade: number; // 0..100: how well it is tied (widens timing windows)
+  movement?: number; // 0..100: fish notice it from farther
+  profile?: number; // 0..100: tempts bigger fish
+  stamp: string; // one-word stamp
   tiedAt: number; // Date.now()
+  look?: { tail: number; tailColor: string; body: [number, number] | null; bodyColor: string; hackle: number; hackleColor: string; rib: boolean };
 }
 
 export interface Catch {

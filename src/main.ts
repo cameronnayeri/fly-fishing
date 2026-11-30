@@ -54,6 +54,16 @@ scenes.goto(params.scene ?? 'menu', params);
 
 let last = performance.now();
 function frame(t: number): void {
+  // One bad frame must never stop the game: log it and keep going.
+  try {
+    step(t);
+  } catch (e) {
+    console.error(e);
+  }
+  requestAnimationFrame(frame);
+}
+
+function step(t: number): void {
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
   music.pump();
@@ -98,7 +108,6 @@ function frame(t: number): void {
     rect(c, 0, H / 2 - 10, W, 20, '#000000');
     textC(c, 'Click or press any key to start the sound', W / 2, H / 2 - 3, COLORS.accent);
   }
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 

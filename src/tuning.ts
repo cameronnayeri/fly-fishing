@@ -1,7 +1,8 @@
 // Every number that changes how the game FEELS lives here, with a one-line note.
 // Cameron: change a number, save, and the dev build reloads. Times are in seconds
 // unless the name says otherwise. Screen positions are internal pixels (480x270).
-// Tying sizes are in "hook units": the hook shank is 3.2 units long.
+// Tying sizes are in "hook units": the hook shank is 3.2 units long. How thick each
+// material is, and how many turns of thread tie something on, live in src/tying/model.ts.
 
 export const TUNING = {
   screen: {
@@ -27,8 +28,10 @@ export const TUNING = {
 
   cast: {
     startLine: 50, // px of line out before any false casting
-    gainPerfect: 40, // px of line added by a perfect stroke
-    gainGood: 28, // px of line added by a good stroke
+    gainPerfect: 56, // px of line added by a perfect stroke
+    gainGood: 40, // px of line added by a good stroke
+    haulPerfect: 26, // px of line added by a perfect haul (line hand, halfway between strokes)
+    haulGood: 16, // px of line added by a good haul
     lossMiss: 30, // px of line lost on a mistimed or skipped stroke
     maxLine: 345, // px: the longest cast
     slack: 10, // px: the line may be this much short of the target and still get there
@@ -38,7 +41,8 @@ export const TUNING = {
     landSpookPerfect: 10, // px: a perfect landing only spooks a fish it lands right on top of
     landSpookGood: 24, // px: a good landing spooks fish this close
     collapseSpook: 80, // px: a collapsed cast spooks fish this close
-    shootTime: 0.24, // seconds the line takes to shoot out and land
+    shootTime: 0.3, // seconds the line takes to shoot out and land
+    loopTime: 0.86, // fraction of a beat the loop takes to unroll (under 1 = it snaps straight just before the beat)
   },
 
   swing: {
@@ -90,19 +94,18 @@ export const TUNING = {
   },
 
   tying: {
-    ringMin: 0.5, // inside this distance from the hook the thread is slack (loose wraps)
+    ringMin: 0.5, // closer to the hook than this and the thread is slack (loose wraps)
     ringMax: 0.9, // outer edge of the good tension band
-    ringSnap: 1.35, // pull this far and the thread snaps
-    ringDead: 0.16, // closer than this to the hook, movement is ignored
-    turns: { thread: 3, tailLock: 2, body: 4, hackle: 4, whip: 3 }, // circles per step
-    hackleShrink: 0.6, // the hackle ring shrinks to this fraction as the feather runs out
-    whipTime: 2.6, // seconds allowed for the whip finish
-    plumeLen: 1.25, // marabou plume length, as a fraction of the shank
-    tailSpot: 0.08, // tail length error (fraction of shank) that still counts as spot on
-    tailZero: 0.5, // tail length error that scores zero
-    snapPenalty: 6, // grade points lost per snapped thread
-    trimClose: 0.15, // snip within this of the head for full marks
-    trimFar: 0.9, // snip this far out for zero
+    ringSnap: 1.35, // pull thread this far and it snaps
+    reach: 1.25, // how far a material can be pulled out from the hook while winding
+    grab: 15, // px: how close a click must be to a loose end to pick it up
+    dropNear: 18, // px: how close to the hook a material must be let go to stay there
+    hang: 0.7, // how far below the hook the bobbin hangs (inside the good tension band)
+    swing: 40, // how hard a let-go bobbin is pulled to its hanging spot (higher = snappier)
+    damp: 8, // how quickly it stops swinging
+    wheelTurn: 0.0026, // vise rotation per unit of mouse wheel
+    keyTurn: 2.4, // vise rotation per second with Q / E
+    follow: 0.35, // how quickly the wrapping ring settles on where you are circling (0..1 per mouse sample)
   },
 } as const;
 

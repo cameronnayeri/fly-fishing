@@ -12,6 +12,14 @@ import { noteStart } from './patterns';
 export const FISH_LEN: Record<Size, number> = { small: 11, medium: 15, large: 21 };
 export const FISH_GIRTH: Record<Size, number> = { small: 2, medium: 3, large: 4 };
 
+/** Blends two "#rrggbb" colors. */
+export function mix(a: string, b: string, k: number): string {
+  const pa = parseInt(a.slice(1), 16);
+  const pb = parseInt(b.slice(1), 16);
+  const ch = (sh: number) => Math.round(((pa >> sh) & 255) + (((pb >> sh) & 255) - ((pa >> sh) & 255)) * Math.max(0, Math.min(1, k)));
+  return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
+
 /** A fish seen from above: a tapering row of discs with a wagging tail. */
 export function drawFish(c: Ctx, at: P, heading: number, size: Size, color: string, wag: number, scale = 1, back?: string): void {
   const len = FISH_LEN[size] * scale;
@@ -26,16 +34,71 @@ export function drawFish(c: Ctx, at: P, heading: number, size: Size, color: stri
     const y = at.y - dy * len * (k - 0.35) + dx * sway;
     const r = k < 0.25 ? girth * (0.7 + k * 1.2) : girth * (1 - (k - 0.25) * 1.15);
     disc(c, x, y, Math.max(0.6, r), color);
-    if (back && k > 0.1 && k < 0.7) c.fillStyle = back, c.fillRect(Math.round(x), Math.round(y), 1, 1);
+    if (back && k > 0.1 && k < 0.7) rect(c, x, y, 1, 1, back);
     if (i === n) {
       // tail fin
-      c.fillStyle = color;
-      c.fillRect(Math.round(x - dx * 2 - dy * 2), Math.round(y - dy * 2 + dx * 2), 1, 1);
-      c.fillRect(Math.round(x - dx * 2 + dy * 2), Math.round(y - dy * 2 - dx * 2), 1, 1);
-      c.fillRect(Math.round(x - dx), Math.round(y - dy), 1, 1);
+      rect(c, x - dx * 2 - dy * 2, y - dy * 2 + dx * 2, 1, 1, color);
+      rect(c, x - dx * 2 + dy * 2, y - dy * 2 - dx * 2, 1, 1, color);
+      rect(c, x - dx, y - dy, 1, 1, color);
     }
   }
 }
+
+const hash2 = (x: number, y: number): number => {
+  const v = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/**
+ * A brook trout seen from the side, head to the right. Columns left of `reveal` are
+ * drawn in full color; the rest is a dark shape. The column at the edge can flash.
+ */
+export function drawTroutSide(c: Ctx, cx: number, cy: number, len: number, reveal = 1, flash = false): void {
+  const x0 = Math.round(cx - len / 2);
+  const maxH = len * 0.15;
+  const edge = Math.round(reveal * len);
+  for (let i = 0; i < len; i++) {
+    const k = i / (len - 1); // 0 tail, 1 nose
+    let top: number;
+    let bot: number;
+    if (k < 0.14) {
+      // tail fin: flares toward the back
+      const f = 1 - k / 0.14;
+      top = -(maxH * (0.28 + 0.75 * f));
+      bot = maxH * (0.28 + 0.75 * f);
+    } else {
+      const b = (k - 0.14) / 0.86;
+      const prof = Math.pow(Math.sin(Math.PI * Math.pow(b, 0.72)), 0.75);
+      top = -(maxH * (0.28 + 0.72 * prof));
+      bot = maxH * (0.28 + 0.8 * prof);
+      if (b > 0.93) {
+        top *= 0.75;
+        bot *= 0.7;
+      }
+    }
+    const shown = i < edge;
+    const lit = flash && Math.abs(i - edge) <= 1 && edge < len;
+    for (let y = Math.round(top); y <= Math.round(bot); y++) {
+      let col = '#1c262c';
+      if (lit) col = '#f4efe0';
+      else if (shown) {
+        const v = (y - top) / Math.max(1, bot - top); // 0 back, 1 belly
+        if (k < 0.14) col = v < 0.12 || v > 0.88 ? '#f4efe0' : '#b9632e';
+        else if (v < 0.3) col = hash2(i, y) < 0.2 ? '#7d8a45' : '#4f5f33';
+        else if (v < 0.68) col = hash2(i, y) < 0.1 ? '#e9d98a' : hash2(i + 9, y) < 0.03 ? '#d9483a' : '#8b8750';
+        else col = '#d9823a';
+      }
+      rect(c, x0 + i, cy + y, 1, 1, col);
+    }
+    // fins along the belly, and one on the back
+    if (k > 0.3 && k < 0.4) rect(c, x0 + i, cy + Math.round(bot) + 1, 1, 2, shown ? '#d9483a' : '#1c262c');
+    if (k > 0.6 && k < 0.7) rect(c, x0 + i, cy + Math.round(bot) + 1, 1, 2, shown ? '#d9483a' : '#1c262c');
+    if (k > 0.45 && k < 0.6) rect(c, x0 + i, cy + Math.round(top) - 2, 1, 2, shown ? '#4f5f33' : '#1c262c');
+  }
+  if (edge >= len * 0.9) rect(c, x0 + Math.round(len * 0.9), cy - Math.round(maxH * 0.25), 1, 1, '#101010'); // eye
+}
+
+export const TROUT_LEN: Record<Size, number> = { small: 30, medium: 40, large: 52 };
 
 function dotted(c: Ctx, a: P, b: P, color: string): void {
   const d = Math.hypot(b.x - a.x, b.y - a.y);
@@ -46,8 +109,9 @@ function dotted(c: Ctx, a: P, b: P, color: string): void {
 export interface FightLook {
   size: Size;
   held: boolean; // a hit key is down
-  cursor: P;
   heading: number;
+  pull: P; // px: the fish is yanked this way for an instant after a hit (or away after a miss)
+  hitAge: number; // seconds since the last hit
 }
 
 /** Notes, the fish and the meters. `t` is the audio time. */
@@ -56,6 +120,7 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
   const b = f.beat(t);
   const spb = 60 / f.timing.bpm;
   const fish = f.fishAt(t);
+  const caught = f.caught();
 
   // Notes, latest first so the next one is drawn on top.
   for (let i = f.notes.length - 1; i >= 0; i--) {
@@ -104,30 +169,42 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
     if (nx && nx.kind !== 'jump' && (nx.beat - b) * spb < F.approach) dotted(c, n, noteStart(nx), COLORS.dim);
   }
 
-  // The fish. During a jump it leaves its shadow behind and hangs in the air.
+  // The fish. It starts as a dark shape down in the water and comes up into full color
+  // as you win it. During a jump it leaves its shadow behind and hangs in the air.
   let lift = 0;
   for (const n of f.notes) {
     if (n.kind !== 'jump') continue;
     const d = Math.abs(b - n.beat);
     if (d < 0.5) lift = Math.round(Math.cos(d * Math.PI) * 16);
   }
+  const at = { x: fish.x + look.pull.x, y: fish.y + look.pull.y - lift };
   if (lift > 0) disc(c, fish.x, fish.y, FISH_GIRTH[look.size], '#22465a');
-  drawFish(c, { x: fish.x, y: fish.y - lift }, look.heading, look.size, COLORS.fishBody, t * 22, 1.25, '#6e7a52');
+  const shown = lift > 0 ? 1 : 0.15 + 0.85 * caught;
+  const body = look.hitAge < 0.07 ? '#f4efe0' : mix('#234a5e', COLORS.fishBody, shown);
+  drawFish(c, at, look.heading, look.size, body, t * 22, 1.05 + 0.3 * shown, shown > 0.4 ? mix('#234a5e', '#6e7a52', shown) : undefined);
 
   // Count-in before the first note.
   if (b < 0 && b > -F.startDelayBeats) textC(c, String(Math.ceil(-b)), fish.x, fish.y - 22, COLORS.accent);
 
-  // Hook hold, with how far the fish has been worked in underneath.
+  // Hook hold.
   const bw = 150;
   const x0 = W / 2 - bw / 2;
-  panel(c, x0 - 3, 3, bw + 6, 19);
+  panel(c, x0 - 3, 3, bw + 6, 14);
   const hk = f.hold / F.hold.start;
-  const flash = t - f.lastMissAt < 0.15;
-  rect(c, x0, 6, bw, 6, '#15161a');
-  rect(c, x0, 6, Math.round(bw * hk), 6, flash ? COLORS.text : hk > 0.35 ? COLORS.good : COLORS.miss);
-  rect(c, x0, 15, bw, 2, '#15161a');
-  rect(c, x0, 15, Math.round(bw * f.progress(t)), 2, COLORS.accent);
-  text(c, 'HOOK', x0 - 30, 6, COLORS.text);
-  text(c, 'REEL', x0 - 30, 14, COLORS.dim);
-  if (f.combo >= 3) text(c, `x${f.combo}`, x0 + bw + 8, 8, COLORS.accent);
+  const missed = t - f.lastMissAt < 0.15;
+  rect(c, x0, 6, bw, 8, '#15161a');
+  rect(c, x0, 6, Math.round(bw * hk), 8, missed ? COLORS.miss : look.hitAge < 0.08 ? COLORS.text : hk > 0.35 ? COLORS.good : COLORS.miss);
+  text(c, 'HOOK', x0 - 30, 7, COLORS.text);
+  if (f.combo >= 2) {
+    const pop = look.hitAge < 0.1 ? -2 : 0;
+    text(c, `x${f.combo}`, x0 + bw + 8, 7 + pop, f.combo >= 10 ? COLORS.perfect : COLORS.accent);
+  }
+
+  // The catch: a portrait that fills in from the tail as you win the fish.
+  const pw = 64;
+  const px = W - pw - 5;
+  panel(c, px, 3, pw, 37);
+  drawTroutSide(c, px + pw / 2, 18, TROUT_LEN[look.size], caught, look.hitAge < 0.12);
+  const label = caught < 0.3 ? '? ? ?' : caught < 0.75 ? (look.size === 'large' ? 'a big one' : look.size === 'medium' ? 'a good one' : 'a small one') : 'brook trout';
+  textC(c, label, px + pw / 2, 31, caught < 0.3 ? COLORS.dim : COLORS.text);
 }

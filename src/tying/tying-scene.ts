@@ -1,94 +1,114 @@
-// The tying studio (SPEC 3). Second pass: a Woolly Bugger in five quick, hands-on steps.
+// The tying studio (third pass): a sandbox. No steps and no recipe to pass. There is a
+// hook in a vise, thread, a few materials and scissors, and you tie whatever you like
+// however you like. The fly model (tying/model.ts) is the simulation; this file is the
+// hands: it turns the mouse into picking things up, laying them on the hook, winding
+// and snipping.
 //
-//   THREAD  hold the mouse button and circle the hook 3 times, keeping the bobbin in the ring
-//   TAIL    drag the marabou to the hook, match its tip to the ghost, let go; 2 wraps lock it
-//   BODY    grab the chenille, 4 fat wraps forward
-//   HACKLE  grab the feather, 4 wraps while the ring shrinks as the feather runs out
-//   FINISH  3 fast wraps against the clock, then snip the thread close to the head
-//
-// A few wraps stand in for the dozens a real fly takes. What you control is tension:
-// inside the ring is tight, too close is slack (loose, messy wraps you can see on the
-// fly), too far and the thread snaps.
+//   Drag a material from the bench onto the hook to lay it there.
+//   Hold a loose end (the bobbin, or the end of a material) and circle the hook to wind it.
+//   Thread is what holds everything on. Scissors trim.
+//   Mouse wheel or Q / E turns the vise. Right-drag looks around.
 
 import * as THREE from 'three';
 import { TUNING } from '../tuning';
 import { sfx } from '../core/audio';
 import { COLORS } from '../core/colors';
 import { cursor, disc, frame, line, panel, rect, text, textBigC, textC, type Ctx } from '../core/draw';
+import { textWidth } from '../core/font';
 import { fx } from '../core/fx';
-import { input } from '../core/input';
+import { input, type MoveSample, type Press } from '../core/input';
 import { persist, save } from '../core/save';
 import { scenes, type Scene } from '../core/scenes';
-import { W } from '../core/screen';
-import { emptyRecord, gradeFly, partScores, tailScore, trimScore, type GradeResult, type TieRecord } from './grade';
-import { layerS, SHANK_LEN, SHANK_X0, shankX, Tying3D, type Item, type Layer, type StrandKind, type Tension } from './tying3d';
-import { Spinner, type Zone } from './wrap';
-
-type Step = 'thread' | 'tail' | 'lock' | 'body' | 'hackle' | 'whip' | 'snip' | 'done';
-type WrapStep = 'thread' | 'lock' | 'body' | 'hackle' | 'whip';
+import { H, W } from '../core/screen';
+import { FlyModel, sToX, xToS, type Bundle, type FlySummary, type Strand, type StrandKind } from './model';
+import { ITEMS, MARABOU_LEN, segDist, Tying3D, type Item, type Tension } from './tying3d';
 
 const T = TUNING.tying;
+const TAU = Math.PI * 2;
 
-const WRAPS: Record<WrapStep, { layer: Layer; turns: number; strand: StrandKind; needs?: Item }> = {
-  thread: { layer: 'thread', turns: T.turns.thread, strand: 'thread' },
-  lock: { layer: 'lock', turns: T.turns.tailLock, strand: 'thread' },
-  body: { layer: 'body', turns: T.turns.body, strand: 'chenille', needs: 'chenille' },
-  hackle: { layer: 'hackle', turns: T.turns.hackle, strand: 'hackle', needs: 'hackle' },
-  whip: { layer: 'head', turns: T.turns.whip, strand: 'thread' },
-};
+type Hand =
+  | { kind: 'empty' }
+  | { kind: 'wind'; s: Strand }
+  | { kind: 'carry'; item: Exclude<Item, 'scissors'>; color: string; dir: number }
+  | { kind: 'scissors' };
 
-const CHIPS = ['THREAD', 'TAIL', 'BODY', 'HACKLE', 'FINISH'];
-const CHIP_OF: Record<Step, number> = { thread: 0, tail: 1, lock: 1, body: 2, hackle: 3, whip: 4, snip: 4, done: 5 };
+const SWATCHES = [
+  { name: 'olive', hex: '#7c8f3a' },
+  { name: 'black', hex: '#26262b' },
+  { name: 'brown', hex: '#8a4a22' },
+  { name: 'white', hex: '#e9e2cf' },
+];
+const WIRE = '#c9a23a';
+const THREAD = '#1c1c1c'; // thread is always black: it has to show up against everything
+const LABEL: Record<Item, string> = { bobbin: 'thread', marabou: 'marabou', chenille: 'chenille', hackle: 'hackle', wire: 'wire', scissors: 'scissors' };
+const STRAND_OF: Partial<Record<Item, StrandKind>> = { bobbin: 'thread', chenille: 'chenille', hackle: 'hackle', wire: 'wire' };
+const ITEM_OF: Record<StrandKind, Exclude<Item, 'scissors'>> = { thread: 'bobbin', chenille: 'chenille', hackle: 'hackle', wire: 'wire' };
 
 // Dark inks: the bench backdrop is light, like the card a tyer props behind the vise.
 const INK = { good: '#1f6b34', warn: '#b3261e', dim: '#6f6a5c', dark: '#22242a', gold: '#8a6410', hatch: '#8fae8a' };
 
-const isWrap = (s: Step): s is WrapStep => s in WRAPS;
-const HANG = 1.0; // length of thread the bobbin hangs on
+const BTN_FINISH = { x: W - 64, y: 18, w: 58, h: 13 };
+const BTN_RECIPE = { x: W - 64, y: 34, w: 58, h: 13 };
+const inRect = (r: { x: number; y: number; w: number; h: number }, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+const wrapPi = (a: number): number => {
+  while (a > Math.PI) a -= TAU;
+  while (a < -Math.PI) a += TAU;
+  return a;
+};
+
+const RECIPE = [
+  'WOOLLY BUGGER (one way to do it)',
+  '1 Thread on behind the eye, wrap',
+  '  back to the bend.',
+  '2 Marabou on top for a tail.',
+  '  Thread over it.',
+  '3 Chenille and a hackle on at the',
+  '  bend. Thread over both, then',
+  '  wrap the thread to the eye.',
+  '4 Wind the chenille forward. Let',
+  '  it hang, thread over it, snip.',
+  '5 Wind the hackle forward the',
+  '  same way. Thread, snip.',
+  '6 A few wraps behind the eye.',
+];
 
 export class TyingScene implements Scene {
   name = 'tying';
   controls = [
-    'Hold the mouse button and circle the hook to wrap',
-    'Keep the bobbin inside the ring: that is good tension',
-    'Too close is slack. Too far and the thread snaps',
-    'Click the hopping material to pick it up',
-    'Tail: drag it on, match the ghost, let go',
-    'R  start this fly over',
+    'Drag a material from the bench onto the hook',
+    'Hold a loose end and circle the hook to wind it',
+    'Thread over a material ties it on',
+    'Click the scissors (or X), then click to snip',
+    'Wheel or Q / E  turn the vise',
+    'Right-drag  look around',
+    'F  flip a carried marabou     R  start over',
   ];
 
   private t3 = new Tying3D();
-  private step: Step = 'thread';
-  private rec: TieRecord = emptyRecord();
-  private spinner = new Spinner(T.turns.thread);
-  private grabbed = true; // the material for this step is in hand
-  private used = new Set<Item>(); // bench items already picked up
-  private held = false; // mouse button down with the thread engaged
-  private angle = 0;
-  private radius = 1;
-  private zone: Zone = 'good';
-  private dragging = false;
-  private plumeAt = new THREE.Vector3();
+  private model = new FlyModel();
+  private hand: Hand = { kind: 'empty' };
+  private color = 0;
+  private free = new Map<number, { pos: THREE.Vector3; vel: THREE.Vector3 }>();
+  private secured = new Map<number, boolean>(); // strand or bundle id -> thread holds it
+  private tied = new Map<number, boolean>(); // strand id -> wound end is tied off
+  private checkAt = 0;
   private time = 0;
-  private pauseUntil = 0;
-  private swingFrom = 0; // pendulum: starting angle and when it was let go
-  private swingAt = 0;
-  private turnsShown = 0;
-  private tightAtTurn = 0;
-  private lastEighth = 0;
-  private whipLeft: number = T.whipTime;
-  private whipRunning = false;
-  private cut: { at: number; from: THREE.Vector3; to: THREE.Vector3 } | null = null;
-  private result: GradeResult | null = null;
-  private doneAt = 0;
-  private stamped = false;
-  private banner: { text: string; color: string; at: number } | null = null;
+  // Winding: where the player's circles are centred along the shank.
+  private ringS = 0.5;
+  private peak: { up: number; s: number; a: number; rising: boolean; fresh: boolean } | null = null;
+  private lastTurnPoint: { s: number; a: number } | null = null;
+  private centre: { s: number; a: number; v: number } | null = null;
+  private orbitA = 0; // radians circled since the grip, either way
+  private orbitLast: number | null = null;
+  private heldR = 0;
+  private eighth = 0;
+  private grippedAt = 0;
+  private lastMouse = { x: 0, y: 0 };
+  private showRecipe = false;
   private hint = '';
   private hintUntil = 0;
-  private bot: 'careful' | 'sloppy' | null = null;
-  private botAngle = -Math.PI / 2;
-  private botStepSeen: Step | null = null;
-  private botT = 0;
+  private done: { at: number; summary: FlySummary; stamped: boolean; turn0: number } | null = null;
+  private botGen: Generator<void, void, void> | null = null;
 
   view() {
     return { scene: this.t3.scene, camera: this.t3.camera as THREE.Camera };
@@ -101,89 +121,47 @@ export class TyingScene implements Scene {
 
   exit(): void {
     input.botDriving = false;
-    this.bot = null;
+    this.botGen = null;
   }
 
   private restart(): void {
     fx.clear();
     this.t3.clear();
-    this.rec = emptyRecord();
-    this.used.clear();
-    this.result = null;
-    this.banner = null;
-    this.cut = null;
-    this.stamped = false;
-    this.begin('thread');
-    this.pauseUntil = 0;
+    this.t3.setView(0.6, 0.14);
+    this.model = new FlyModel();
+    this.hand = { kind: 'empty' };
+    this.free.clear();
+    this.secured.clear();
+    this.tied.clear();
+    this.done = null;
+    this.hintUntil = 0;
   }
 
-  // ---------------------------------------------------------------- steps
-
-  private begin(step: Step): void {
-    this.step = step;
-    this.held = false;
-    this.dragging = false;
-    this.pauseUntil = this.time + 0.45; // a breath between steps
-    this.swingFrom = 0.5;
-    this.swingAt = this.time;
-    if (isWrap(step)) {
-      const w = WRAPS[step];
-      this.spinner = new Spinner(w.turns);
-      this.grabbed = !w.needs;
-      this.turnsShown = 0;
-      this.tightAtTurn = 0;
-      this.lastEighth = 0;
-      this.whipLeft = T.whipTime;
-      this.whipRunning = false;
-    } else this.grabbed = false;
-    if (step === 'done') {
-      this.result = gradeFly(this.rec);
-      this.doneAt = this.time;
-      this.t3.hideStrand();
-    }
-  }
-
-  private say(s: string, secs = 2.2): void {
+  private say(s: string, secs = 2.6): void {
     this.hint = s;
     this.hintUntil = this.time + secs;
   }
 
-  /** Shows the step's verdict and moves on. */
-  private finishStep(chip: number, next: Step): void {
-    const part = partScores(this.rec)[chip];
-    const good = part.score >= 0.85;
-    const color = good ? INK.good : part.score >= 0.55 ? INK.gold : INK.warn;
-    this.banner = { text: `${part.name}: ${part.word}`, color, at: this.time };
-    sfx.stepDone(part.score >= 0.55);
-    const c = this.t3.shankScreen(0.5);
-    fx.burst(c.x, c.y, good ? 16 : 6, good ? INK.good : INK.dim, { speed: 70, life: 0.5, size: 2 });
-    this.begin(next);
+  private hex(): string {
+    return SWATCHES[this.color].hex;
   }
 
-  /** Where the thread leaves the hook right now. */
-  private wrapS(): number {
-    if (isWrap(this.step)) return layerS(WRAPS[this.step].layer, this.spinner.turns / this.spinner.need);
-    return this.step === 'tail' ? 0.02 : layerS('head', 1);
-  }
-
-  /** The middle of this step's stretch of shank: the hand circles here, the ring is drawn here. */
-  private ringS(): number {
-    return isWrap(this.step) ? layerS(WRAPS[this.step].layer, 0.5) : this.wrapS();
-  }
-
-  /** The tension ring shrinks during the hackle step, as the feather runs out. */
-  private ringScale(): number {
-    return this.step === 'hackle' ? 1 - (1 - T.hackleShrink) * (this.spinner.turns / this.spinner.need) : 1;
+  /** The live thread, if there is one on the hook with its bobbin still attached. */
+  private thread(): Strand | null {
+    return this.model.strands.find((s) => s.kind === 'thread' && !s.cut) ?? null;
   }
 
   // ---------------------------------------------------------------- update
 
   update(dt: number): void {
     this.time += dt;
-    this.botStep(dt);
+    if (this.botGen && this.botGen.next().done) {
+      this.botGen = null;
+      input.botDriving = false;
+    }
     const moves = input.drainMoves();
     const presses = input.drain();
-    this.t3.update(dt);
+    const wheel = input.drainWheel();
 
     for (const p of presses) {
       if (p.type === 'down' && p.key === 'KeyR') {
@@ -191,299 +169,422 @@ export class TyingScene implements Scene {
         return;
       }
     }
-
-    if (this.step === 'done') {
+    if (this.done) {
       this.updateDone(presses);
       return;
     }
-    const ready = this.time >= this.pauseUntil;
+
+    // Look around (right-drag) and turn the vise (wheel, Q / E).
+    if (input.isDown('Mouse2')) this.t3.setView(this.t3.yaw - (input.x - this.lastMouse.x) * 0.008, this.t3.pitch + (input.y - this.lastMouse.y) * 0.006);
+    this.lastMouse = { x: input.x, y: input.y };
+    let turn = wheel * T.wheelTurn;
+    if (input.isDown('KeyQ')) turn -= T.keyTurn * dt;
+    if (input.isDown('KeyE')) turn += T.keyTurn * dt;
+    if (turn) this.t3.rotor.rotation.x += turn;
 
     for (const p of presses) {
-      if (p.key !== 'Mouse0') continue;
-      if (p.type === 'up') {
-        if (this.held) this.letGo();
-        if (this.dragging) this.dropPlume();
-        continue;
-      }
-      if (!ready) continue;
-      const need = this.neededItem();
-      if (need) {
-        if (this.t3.itemDistance(need, p.x, p.y) <= 16) this.pickUp(need, p.x, p.y);
-        else {
-          sfx.nope();
-          this.say(`Pick up the ${need} first. It is hopping on the bench.`);
-        }
-      } else if (isWrap(this.step)) this.grip(p.x, p.y);
-      else if (this.step === 'snip') this.snip(p.x, p.y);
+      if (p.type === 'down') {
+        if (p.key === 'KeyX') this.toggleScissors();
+        else if (p.key === 'KeyF' && this.hand.kind === 'carry') this.hand.dir = -this.hand.dir;
+        else if (p.key === 'Enter') this.finish();
+        else if (p.key === 'Mouse0') this.onPress(p);
+      } else if (p.key === 'Mouse0') this.onRelease(p);
     }
 
-    if (this.dragging) this.plumeAt = this.t3.onHookPlane(input.x, input.y);
-
-    if (isWrap(this.step) && this.grabbed) {
-      if (this.held) {
-        for (const m of moves) {
-          this.wrapSample(m.x, m.y);
-          if (!this.held || !isWrap(this.step)) break;
-        }
-      }
-      if (this.step === 'whip' && this.whipRunning) this.whipLeft = Math.max(0, this.whipLeft - dt);
+    this.simulate(dt, moves);
+    if (this.time >= this.checkAt) {
+      this.checkAt = this.time + 0.15;
+      this.checkHolds();
     }
     this.pose();
   }
 
-  /** Which bench item the player has to pick up next, if any. */
-  private neededItem(): Item | null {
-    if (this.grabbed || this.dragging) return null;
-    if (this.step === 'tail') return 'marabou';
-    if (this.step === 'snip') return 'scissors';
-    return isWrap(this.step) ? (WRAPS[this.step].needs ?? null) : null;
-  }
+  // ---------------------------------------------------------------- hands
 
-  private pickUp(item: Item, x: number, y: number): void {
-    sfx.grab();
-    fx.ring(x, y, 4, 14, 0.25, INK.dark);
-    if (item === 'marabou') {
-      this.dragging = true;
-      this.plumeAt = this.t3.onHookPlane(x, y);
-    } else {
-      this.grabbed = true;
-      this.used.add(item);
-      this.swingFrom = 0.6;
-      this.swingAt = this.time;
-    }
-  }
-
-  private grip(x: number, y: number): void {
-    const p = this.t3.polar(this.ringS(), x, y);
-    if (p.r > T.ringSnap * this.ringScale() * 0.97) {
-      sfx.nope();
-      this.say('Grab closer to the hook.');
+  private onPress(p: Press): void {
+    const { x, y } = p;
+    if (inRect(BTN_FINISH, x, y)) return this.finish();
+    if (inRect(BTN_RECIPE, x, y)) {
+      this.showRecipe = !this.showRecipe;
+      sfx.click();
       return;
     }
-    this.held = true;
-    this.spinner.lift();
-    this.angle = p.a;
-    this.radius = p.r;
+    for (let i = 0; i < SWATCHES.length; i++) {
+      if (inRect({ x: 5, y: 34 + i * 14, w: 12, h: 12 }, x, y)) {
+        this.color = i;
+        sfx.click();
+        return;
+      }
+    }
+    if (this.hand.kind === 'scissors') {
+      if (this.t3.itemDistance('scissors', x, y) <= 16) this.toggleScissors();
+      else this.snipAt(x, y);
+      return;
+    }
+    if (this.hand.kind !== 'empty') return;
+
+    // 1. A loose end: the bobbin, or the end of a material.
+    let best: Strand | null = null;
+    let bestD: number = T.grab;
+    for (const s of this.model.strands) {
+      const f = this.free.get(s.id);
+      if (s.cut || !f) continue;
+      const q = this.t3.toScreen(f.pos);
+      const d = Math.hypot(q.x - x, q.y - y);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    if (best) {
+      if (this.model.anchorBound(best)) return this.grip(best, x, y);
+      // Not tied in yet: it just comes away in your hand.
+      const item = ITEM_OF[best.kind];
+      this.forget(best.id);
+      this.model.removeStrand(best);
+      this.hand = { kind: 'carry', item, color: best.color, dir: -1 };
+      sfx.grab();
+      return;
+    }
+    // 2. Something on the bench.
+    for (const item of ITEMS) {
+      if (!this.itemVisible(item) || this.t3.itemDistance(item, x, y) > 16) continue;
+      sfx.grab();
+      if (item === 'scissors') this.hand = { kind: 'scissors' };
+      else this.hand = { kind: 'carry', item, color: item === 'wire' ? WIRE : item === 'bobbin' ? THREAD : this.hex(), dir: -1 };
+      return;
+    }
+    // 3. A plume that is lying on the hook but not tied in yet.
+    for (const b of this.model.bundles) {
+      if (this.model.bundleBound(b) || this.bundleDist(b, x, y).d > 9) continue;
+      this.forget(b.id);
+      this.model.removeBundle(b);
+      this.hand = { kind: 'carry', item: 'marabou', color: b.color, dir: Math.sign(b.xTip - b.xHand) || -1 };
+      sfx.grab();
+      return;
+    }
+  }
+
+  private onRelease(p: Press): void {
+    if (this.hand.kind === 'wind') {
+      this.hand = { kind: 'empty' };
+      return;
+    }
+    if (this.hand.kind !== 'carry') return;
+    const h = this.hand;
+    this.hand = { kind: 'empty' };
+    this.t3.hideCarry();
+    const hit = this.t3.shankHit(p.x, p.y);
+    if (hit.dist > T.dropNear || hit.s < -0.08 || hit.s > 1.1) {
+      sfx.nope();
+      return; // back to the bench
+    }
+    const x = sToX(Math.max(0, Math.min(1, hit.s)));
+    const top = -this.t3.rotor.rotation.x; // "up" right now, in the hook's own frame
+    const at = this.t3.shankScreen(xToS(x));
+    sfx.place();
+    fx.ring(at.x, at.y, 3, 10, 0.25, INK.dark);
+    if (h.item === 'marabou') {
+      const b = this.model.addBundle(h.color, x, x + h.dir * MARABOU_LEN, top);
+      if (!this.model.onShank(b)) {
+        this.model.removeBundle(b);
+        return;
+      }
+      this.secured.set(b.id, false);
+      if (!this.thread()) this.say('It is only resting there. Get thread on the hook and wrap over it.');
+      return;
+    }
+    const kind = STRAND_OF[h.item]!;
+    const s = this.model.addStrand(kind, h.color, x, top);
+    this.free.set(s.id, { pos: this.t3.onHookPlane(p.x, p.y), vel: new THREE.Vector3() });
+    this.secured.set(s.id, kind === 'thread');
+    if (kind === 'thread') fx.word(at.x, at.y - 16, 'THREAD ON', INK.good);
+  }
+
+  private grip(s: Strand, x: number, y: number): void {
+    this.hand = { kind: 'wind', s };
+    this.ringS = Math.max(-0.02, Math.min(1.03, xToS(this.model.end(s).x)));
+    this.peak = null;
+    this.lastTurnPoint = null;
+    this.centre = null;
+    this.orbitA = 0;
+    this.orbitLast = null;
+    this.eighth = Math.floor(this.model.turns(s) * 8);
+    this.grippedAt = this.time;
+    const p = this.t3.polar(this.ringS, x, y);
+    this.heldR = p.r;
     sfx.grab();
   }
 
-  private letGo(): void {
-    this.held = false;
-    this.spinner.lift();
-    this.swingFrom = Math.max(-0.9, Math.min(0.9, Math.sin(this.angle) * 0.8));
-    this.swingAt = this.time;
+  private toggleScissors(): void {
+    if (this.hand.kind === 'scissors') this.hand = { kind: 'empty' };
+    else if (this.hand.kind === 'empty') this.hand = { kind: 'scissors' };
+    sfx.click();
   }
 
-  private wrapSample(x: number, y: number): void {
-    const step = this.step as WrapStep;
-    const w = WRAPS[step];
-    const sp = this.spinner;
-    const k = this.ringScale();
-    const p = this.t3.polar(this.ringS(), x, y);
-    this.angle = p.a;
-    this.radius = p.r;
-    if (p.r > T.ringSnap * k) return this.snap();
-    this.zone = p.r < T.ringDead ? 'dead' : p.r < T.ringMin * k ? 'slack' : 'good';
-    const d = sp.feed(p.a, this.zone);
-    if (d === 0) return;
-    if (step === 'whip' && !this.whipRunning && sp.turns > 0.03) this.whipRunning = true;
+  private forget(id: number): void {
+    this.free.delete(id);
+    this.secured.delete(id);
+    this.tied.delete(id);
+  }
 
-    const frac = sp.turns / sp.need;
-    this.t3.setProgress(w.layer, frac, this.zone !== 'good', p.a);
+  private itemVisible(item: Item): boolean {
+    if (item === 'bobbin') return !this.thread() && !(this.hand.kind === 'carry' && this.hand.item === 'bobbin');
+    if (item === 'scissors') return this.hand.kind !== 'scissors';
+    return !(this.hand.kind === 'carry' && this.hand.item === item);
+  }
 
-    // A ratchet tick every eighth of a turn, pitched up as the step fills.
-    const eighth = Math.floor(sp.turns * 8);
-    if (eighth !== this.lastEighth) {
-      this.lastEighth = eighth;
-      if (d > 0) {
-        sfx.ratchet(frac);
-        const c = this.t3.orbitScreen(this.wrapS(), p.a, 0.25);
-        fx.burst(c.x, c.y, 1, this.zone === 'good' ? INK.dark : INK.dim, { speed: 30, life: 0.3, g: 80 });
+  // ---------------------------------------------------------------- the simulation step
+
+  private simulate(dt: number, moves: MoveSample[]): void {
+    const held = this.hand.kind === 'wind' ? this.hand.s : null;
+    if (held) {
+      // Every mouse sample counts, so a fast hand cannot skip part of a turn.
+      for (const m of moves) {
+        if (this.hand.kind !== 'wind') break;
+        this.windSample(held, m.x, m.y);
       }
+      if (this.hand.kind === 'wind' && !moves.length) this.windSample(held, input.x, input.y);
     }
-    // A pop and a verdict on every full turn.
-    const whole = Math.floor(sp.turns + 1e-6);
-    if (whole > this.turnsShown) {
-      const tight = sp.tight - this.tightAtTurn >= 0.8 * (whole - this.turnsShown);
-      this.tightAtTurn = sp.tight;
-      this.turnsShown = whole;
-      sfx.wrapDone(whole, tight);
-      const c = this.t3.shankScreen(this.wrapS());
-      fx.word(c.x, c.y - 30, tight ? 'TIGHT' : 'LOOSE', tight ? INK.good : INK.warn);
-      fx.ring(c.x, c.y, 6, 16, 0.25, tight ? INK.good : INK.warn);
-    } else if (whole < this.turnsShown) {
-      this.turnsShown = whole;
-      this.tightAtTurn = Math.min(this.tightAtTurn, sp.tight);
+    for (const s of this.model.strands) {
+      if (s.cut || s === held) continue;
+      const f = this.free.get(s.id);
+      if (!f) continue;
+      // Let go, a bobbin (or the clip on a material) swings down and hangs under the
+      // hook. Its weight keeps the wraps on, and turning the vise winds it.
+      const e = this.model.end(s);
+      const target = new THREE.Vector3(e.x, -(s.kind === 'thread' ? T.hang : T.hang * 0.85), 0);
+      f.vel.addScaledVector(target.sub(f.pos), T.swing * dt).multiplyScalar(Math.max(0, 1 - T.damp * dt));
+      f.pos.addScaledVector(f.vel, dt);
+      if (this.secured.get(s.id)) this.model.wind(s, this.t3.worldToRotor(f.pos), true);
     }
-    if (sp.done) this.wrapDone(step);
   }
 
-  private snap(): void {
-    const c = this.t3.orbitScreen(this.ringS(), this.angle, this.radius * 0.5);
+  private windSample(s: Strand, mx: number, my: number): void {
+    this.followCircles(mx, my);
+    const p = this.t3.polar(this.ringS, mx, my);
+    if (this.orbitLast !== null) this.orbitA += Math.abs(wrapPi(p.a - this.orbitLast));
+    this.orbitLast = p.a;
+    let r = p.r;
+    if (s.kind === 'thread') {
+      // (Not in the first instant of a grip: a bobbin caught mid-swing should not snap.)
+      // Only a clear pull straight away from the hook counts: sliding along the hook
+      // should never snap anything.
+      const pull = Math.abs(Math.cos(p.a) * r);
+      if (pull > T.ringSnap && this.time - this.grippedAt > 0.2) return this.snap(s);
+      r = Math.min(r, T.ringSnap);
+    } else r = Math.min(r, T.reach);
+    this.heldR = r;
+    const pos = this.t3.orbitWorld(this.ringS, p.a, r);
+    const f = this.free.get(s.id)!;
+    f.pos.copy(pos);
+    f.vel.set(0, 0, 0);
+    const d = this.model.wind(s, this.t3.worldToRotor(pos), r >= T.ringMin);
+    if (d === 0) return;
+    // A ratchet tick every eighth of a turn, and a pop on every full one.
+    const turns = this.model.turns(s);
+    const e8 = Math.floor(turns * 8);
+    if (e8 === this.eighth) return;
+    const up = e8 > this.eighth;
+    this.eighth = e8;
+    if (!up) return;
+    const at = this.t3.toScreen(this.t3.rotorToWorld(this.model.end(s).x, this.model.end(s).th, this.model.end(s).r));
+    sfx.ratchet(s.kind === 'thread' ? 0.6 : s.kind === 'chenille' ? 0.1 : 0.35);
+    if (e8 % 8 === 0) {
+      sfx.wrapDone(Math.round(turns), r >= T.ringMin);
+      fx.ring(at.x, at.y, 4, 12, 0.22, r >= T.ringMin ? INK.good : INK.warn);
+    } else fx.burst(at.x, at.y, 1, s.kind === 'thread' ? INK.dark : s.color, { speed: 26, life: 0.3, g: 80 });
+    if (s.lengthLeft <= 0) this.say(`That is all the ${s.kind} there is.`);
+  }
+
+  /**
+   * Finds where along the shank the player is circling, so wraps land there.
+   *
+   * Seen at an angle, sliding the hand along the hook and swinging it around the hook
+   * look alike, except at the very top and bottom of each circle. So the middle of the
+   * circle is read at those two moments (twice a turn), and between them it is assumed
+   * to keep sliding at the speed it has been going.
+   */
+  private followCircles(mx: number, my: number): void {
+    const f = this.t3.flat(mx, my);
+    const HYST = 0.07;
+    if (!this.peak) this.peak = { up: f.up, s: f.s, a: this.orbitA, rising: true, fresh: false };
+    const pk = this.peak;
+    if (pk.rising ? f.up >= pk.up : f.up <= pk.up) {
+      pk.up = f.up;
+      pk.s = f.s;
+      pk.a = this.orbitA;
+      pk.fresh = true;
+    } else if (Math.abs(f.up - pk.up) > HYST) {
+      // Turned around: the remembered point was the top (or bottom) of a circle.
+      if (pk.fresh) {
+        const prev = this.lastTurnPoint;
+        this.lastTurnPoint = { s: pk.s, a: pk.a };
+        const c = prev ? { s: (prev.s + pk.s) / 2, a: (prev.a + pk.a) / 2 } : { s: pk.s, a: pk.a };
+        const v = this.centre && c.a - this.centre.a > 0.5 ? Math.max(-0.12, Math.min(0.12, (c.s - this.centre.s) / (c.a - this.centre.a))) : 0;
+        this.centre = { s: c.s, a: c.a, v };
+      }
+      this.peak = { up: f.up, s: f.s, a: this.orbitA, rising: !pk.rising, fresh: false };
+    }
+    if (this.centre) {
+      const want = this.centre.s + this.centre.v * Math.min(Math.PI * 1.5, this.orbitA - this.centre.a);
+      this.ringS += (Math.max(-0.02, Math.min(1.03, want)) - this.ringS) * T.follow;
+    }
+    // Circling can only explain the hand being a little to either side of the ring. Any
+    // farther and the hand has plainly been moved along the hook: bring the ring with it.
+    const SIDE = 0.22;
+    if (f.s - this.ringS > SIDE) this.ringS = f.s - SIDE;
+    if (this.ringS - f.s > SIDE) this.ringS = f.s + SIDE;
+    this.ringS = Math.max(-0.02, Math.min(1.03, this.ringS));
+  }
+
+  private snap(s: Strand): void {
+    const f = this.free.get(s.id)!;
+    const c = this.t3.toScreen(f.pos);
+    this.model.snap(s);
+    this.forget(s.id);
+    this.hand = { kind: 'empty' };
     sfx.snap();
     fx.shake(3, 0.3);
     fx.word(c.x, c.y - 10, 'SNAP', INK.warn, { big: true, dur: 0.9 });
     fx.burst(c.x, c.y, 12, INK.dark, { speed: 90, life: 0.4 });
-    this.rec.snaps++;
-    this.spinner.rewind(1);
-    const w = WRAPS[this.step as WrapStep];
-    this.t3.setProgress(w.layer, this.spinner.turns / this.spinner.need, false);
-    this.turnsShown = Math.floor(this.spinner.turns + 1e-6);
-    this.tightAtTurn = Math.min(this.tightAtTurn, this.spinner.tight);
-    this.held = false;
-    this.pauseUntil = this.time + 0.5;
-    this.swingFrom = 0.9;
-    this.swingAt = this.time;
-    this.say('Too much pull: the thread snapped. Stay inside the ring.');
+    this.say('Too much pull: the thread snapped. Drag the bobbin back onto the hook.', 3.5);
   }
 
-  private wrapDone(step: WrapStep): void {
-    const q = this.spinner.quality();
-    switch (step) {
-      case 'thread':
-        this.rec.thread = q;
-        return this.finishStep(0, 'tail');
-      case 'lock':
-        this.rec.lock = q;
-        return this.finishStep(1, 'body');
-      case 'body':
-        this.rec.body = q;
-        return this.finishStep(2, 'hackle');
-      case 'hackle':
-        this.rec.hackle = q;
-        return this.finishStep(3, 'whip');
-      case 'whip': {
-        // Full marks with 40% of the clock left; a little credit even if it ran out.
-        const left = this.whipLeft / T.whipTime;
-        this.rec.whipSpeed = this.whipLeft <= 0 ? 0.25 : Math.min(1, 0.4 + left * 1.5);
-        this.rec.whipTight = q;
+  /** Notices when thread starts (or stops) holding something, and says so. */
+  private checkHolds(): void {
+    for (const b of this.model.bundles) this.setHeld(b.id, this.model.bundleBound(b), this.bundleMid(b), 'TIED IN');
+    for (const s of this.model.strands) {
+      if (s.kind === 'thread') continue;
+      const anchor = this.t3.toScreen(this.t3.rotorToWorld(s.anchorX, s.anchorTh, this.model.surfaceR(s.anchorX)));
+      this.setHeld(s.id, this.model.anchorBound(s), anchor, 'TIED IN');
+      const tied = this.model.tiedOff(s);
+      if (tied && !this.tied.get(s.id) && !s.cut) {
+        const e = this.model.end(s);
+        const at = this.t3.toScreen(this.t3.rotorToWorld(e.x, e.th, e.r));
+        fx.word(at.x, at.y - 18, 'TIED OFF', INK.good);
+        fx.ring(at.x, at.y, 5, 16, 0.3, INK.good);
         sfx.stepDone(true);
-        this.begin('snip');
-        return;
       }
+      this.tied.set(s.id, tied);
     }
   }
 
-  private dropPlume(): void {
-    this.dragging = false;
-    const p = this.plumeAt;
-    const onHook = Math.abs(p.y) <= 0.75 && p.x >= SHANK_X0 - 0.5 && p.x <= shankX(1) + 0.3;
-    this.t3.setPlume(null);
-    if (!onHook) {
+  private setHeld(id: number, now: boolean, at: { x: number; y: number }, word: string): void {
+    const was = this.secured.get(id) ?? false;
+    if (now && !was) {
+      fx.word(at.x, at.y - 18, word, INK.good);
+      fx.ring(at.x, at.y, 5, 16, 0.3, INK.good);
+      fx.burst(at.x, at.y, 8, INK.good, { speed: 50, life: 0.4 });
+      sfx.stepDone(true);
+    }
+    this.secured.set(id, now);
+  }
+
+  // ---------------------------------------------------------------- scissors
+
+  /** Where a bundle is on screen, and how close a point is to it. */
+  private bundleDist(b: Bundle, x: number, y: number): { d: number; u: number } {
+    const r = b.r;
+    return segDist(x, y, this.t3.toScreen(this.t3.rotorToWorld(b.xHand, b.th, r)), this.t3.toScreen(this.t3.rotorToWorld(b.xTip, b.th, r)));
+  }
+
+  private bundleMid(b: Bundle): { x: number; y: number } {
+    const span = this.model.onShank(b);
+    const x = span ? (span[0] + span[1]) / 2 : b.xHand;
+    return this.t3.toScreen(this.t3.rotorToWorld(x, b.th, b.r));
+  }
+
+  private snipAt(x: number, y: number): void {
+    let best: { d: number; go: () => void } | null = null;
+    for (const s of this.model.strands) {
+      const f = this.free.get(s.id);
+      if (s.cut || !f) continue;
+      const e = this.model.end(s);
+      const d = segDist(x, y, this.t3.toScreen(this.t3.rotorToWorld(e.x, e.th, e.r)), this.t3.toScreen(f.pos)).d;
+      if (d <= 9 && (!best || d < best.d)) best = { d, go: () => this.snipStrand(s, x, y) };
+    }
+    for (const b of this.model.bundles) {
+      const h = this.bundleDist(b, x, y);
+      if (h.d <= 9 && (!best || h.d < best.d)) best = { d: h.d, go: () => this.snipBundle(b, b.xHand + (b.xTip - b.xHand) * h.u, x, y) };
+    }
+    if (!best) {
       sfx.nope();
-      this.say('Lay it along the top of the hook, then let go.');
       return;
     }
-    // Whatever lies forward of the bend is trimmed off; the rest is the tail.
-    const forward = Math.max(0, p.x - SHANK_X0);
-    const ratio = Math.max(0.1, (T.plumeLen * SHANK_LEN - forward) / SHANK_LEN);
-    this.rec.tail = Math.round(ratio * 100) / 100;
-    this.t3.setTail(ratio);
-    this.used.add('marabou');
-    sfx.place();
+    best.go();
+  }
+
+  private snipStrand(s: Strand, x: number, y: number): void {
+    const wasTied = s.kind === 'thread' || this.model.tiedOff(s);
+    const res = this.model.cutStrand(s);
+    this.free.delete(s.id);
     sfx.snip();
-    const at = this.t3.shankScreen(0.1);
-    fx.burst(at.x, at.y - 4, 10, '#5d6b2a', { speed: 50, up: 30, g: 200, life: 0.5, size: 2 });
-    const s = tailScore(this.rec.tail);
-    fx.word(at.x, at.y - 34, s >= 0.99 ? 'SPOT ON' : this.rec.tail > 1 ? 'LONG' : 'SHORT', s >= 0.99 ? INK.good : s > 0.5 ? INK.gold : INK.warn);
-    this.begin('lock');
+    fx.burst(x, y, 8, s.kind === 'thread' ? INK.dark : s.color, { speed: 55, up: 10, g: 220, life: 0.5, size: 2 });
+    if (s.kind === 'thread') {
+      sfx.clatter();
+      fx.word(x, y - 14, 'CUT', INK.dark);
+    } else if (res.gone) {
+      this.forget(s.id);
+      fx.word(x, y - 14, 'FELL OFF', INK.warn);
+      this.say('It was never tied in, so it fell off. Wrap thread over a material to hold it.');
+    } else if (res.unraveled > 0.5 && !wasTied) {
+      fx.shake(2, 0.2);
+      fx.word(x, y - 14, 'UNRAVELED', INK.warn);
+      this.say('It was not tied off, so it came unwound. Thread over the end first, then snip.', 3.5);
+    } else fx.word(x, y - 14, 'CLEAN CUT', INK.good);
   }
 
-  /** World positions of the hanging thread: head of the fly, and the bobbin on its end. */
-  private hanging(): { from: THREE.Vector3; to: THREE.Vector3 } {
-    const from = new THREE.Vector3(shankX(this.wrapS()), 0, 0);
-    const age = this.time - this.swingAt;
-    const th = this.swingFrom * Math.exp(-1.6 * age) * Math.cos(5.2 * age);
-    return { from, to: new THREE.Vector3(from.x + Math.sin(th) * HANG, -Math.cos(th) * HANG, 0.12) };
-  }
-
-  private snip(x: number, y: number): void {
-    const { from, to } = this.hanging();
-    const a = this.t3.toScreen(from);
-    const b = this.t3.toScreen(to);
-    const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
-    const u = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / l2));
-    const near = Math.hypot(x - (a.x + (b.x - a.x) * u), y - (a.y + (b.y - a.y) * u));
-    if (near > 13) {
+  private snipBundle(b: Bundle, at: number, x: number, y: number): void {
+    const res = this.model.cutBundle(b, at);
+    if (!res.cut) {
       sfx.nope();
-      this.say('Snip the thread itself, close to the head.');
       return;
     }
-    this.rec.trim = u * HANG;
-    const cutAt = from.clone().lerp(to, u);
-    this.t3.setTag(from, cutAt);
-    this.cut = { at: this.time, from: cutAt, to };
     sfx.snip();
-    sfx.clatter();
-    fx.burst(x, y, 8, INK.dark, { speed: 50, life: 0.35 });
-    const s = trimScore(this.rec.trim);
-    fx.word(x, y - 14, s >= 0.99 ? 'CLEAN CUT' : 'LONG TAG', s >= 0.99 ? INK.good : INK.warn);
-    this.finishStep(4, 'done');
+    fx.burst(x, y, 12, b.color, { speed: 60, up: 20, g: 240, life: 0.6, size: 2 });
+    fx.word(x, y - 14, 'TRIMMED', INK.good);
   }
 
-  /** Places the strand, bobbin, plume and bench items for this frame. */
-  private pose(): void {
-    const t3 = this.t3;
-    const need = this.neededItem();
-    for (const item of ['marabou', 'chenille', 'hackle', 'scissors'] as Item[]) {
-      const used = this.used.has(item) || (item === 'marabou' && this.dragging);
-      t3.setItem(item, used ? 'gone' : item === need && this.time >= this.pauseUntil ? 'hop' : 'idle', this.time);
-    }
-    t3.setPlume(this.dragging ? this.plumeAt : null);
+  // ---------------------------------------------------------------- finishing
 
-    if (this.step === 'tail') {
-      const { from, to } = this.hanging();
-      t3.setStrand('thread', from, to, 'ok');
-      return;
+  private finish(): void {
+    if (this.done) return;
+    if (this.hand.kind === 'wind' || this.hand.kind === 'carry') return;
+    this.hand = { kind: 'empty' };
+    const res = this.model.finish();
+    const summary = this.model.summary(res.dropped, res.unraveled);
+    if (res.dropped || res.unraveled) {
+      const c = this.t3.shankScreen(0.5);
+      fx.burst(c.x, c.y, 18, INK.dim, { speed: 60, up: 0, g: 260, life: 0.7, size: 2 });
+      sfx.nope();
     }
-    if (this.step === 'snip') {
-      const { from, to } = this.hanging();
-      t3.setStrand('thread', from, to, 'ok');
-      return;
-    }
-    if (!isWrap(this.step)) return;
-    const w = WRAPS[this.step];
-    if (!this.grabbed) {
-      // Thread still hangs from where the last step left it.
-      const { from, to } = this.hanging();
-      t3.setStrand('thread', from, to, 'ok');
-      return;
-    }
-    if (!this.held) {
-      const { from, to } = this.hanging();
-      t3.setStrand(w.strand, from, to, 'ok');
-      return;
-    }
-    const k = this.ringScale();
-    const tension: Tension = this.radius < T.ringMin * k ? 'slack' : this.radius > T.ringMax * k ? 'danger' : 'ok';
-    const from = new THREE.Vector3(shankX(this.wrapS()), 0, 0);
-    t3.setStrand(w.strand, from, t3.orbitWorld(this.ringS(), this.angle, this.radius), tension);
-    if (tension === 'danger' && Math.floor(this.time * 20) % 3 === 0) sfx.creak((this.radius - T.ringMax * k) / ((T.ringSnap - T.ringMax) * k));
+    this.free.clear();
+    this.done = { at: this.time, summary, stamped: false, turn0: this.t3.rotor.rotation.x };
+    this.t3.hideCarry();
   }
 
-  private updateDone(presses: ReturnType<typeof input.drain>): void {
-    const age = this.time - this.doneAt;
-    // The rotary vise gives the finished fly one slow turn, then the stamp comes down.
-    const k = Math.min(1, age / 1.1);
-    this.t3.rotor.rotation.x = (1 - Math.pow(1 - k, 3)) * Math.PI * 2;
-    if (this.cut) {
-      const fall = this.time - this.cut.at;
-      const drop = new THREE.Vector3(0, -3.2 * fall * fall, 0);
-      if (fall < 1.2) this.t3.setStrand('thread', this.cut.from.clone().add(drop), this.cut.to.clone().add(drop), 'ok');
-      else this.t3.hideStrand();
-    }
-    if (!this.stamped && age > 0.75) {
-      this.stamped = true;
+  private updateDone(presses: Press[]): void {
+    const d = this.done!;
+    const age = this.time - d.at;
+    // The vise gives the finished fly one slow turn, then the stamp comes down.
+    const k = Math.min(1, age / 1.2);
+    this.t3.rotor.rotation.x = d.turn0 + (1 - Math.pow(1 - k, 3)) * TAU;
+    this.t3.sync(this.model);
+    for (const s of this.model.strands) this.t3.hideFree(s);
+    if (!d.stamped && age > 0.8) {
+      d.stamped = true;
       sfx.stamp();
       fx.shake(3, 0.25);
-      fx.burst(W / 2, 196, 22, this.result!.score >= 60 ? INK.good : INK.dim, { speed: 110, life: 0.6, size: 2 });
+      fx.burst(W / 2, 190, 22, d.summary.build >= 60 ? INK.good : INK.dim, { speed: 110, life: 0.6, size: 2 });
     }
-    if (age < 1.2) return;
+    if (age < 1.3) return;
     for (const p of presses) {
       if (p.type !== 'down') continue;
       if (p.key === 'Enter' || p.key === 'Mouse0' || p.key === 'Space') {
         const id = 'f' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-        save.flies.push({ id, pattern: 'woolly', grade: this.result!.score, stamp: this.result!.stamp, tiedAt: Date.now() });
+        const s = d.summary;
+        save.flies.push({ id, pattern: 'custom', name: s.name, grade: s.build, movement: s.movement, profile: s.profile, stamp: s.stamp, look: s.look, tiedAt: Date.now() });
         save.selectedFly = id;
         save.recipesDone++;
         persist();
@@ -495,270 +596,334 @@ export class TyingScene implements Scene {
 
   // ---------------------------------------------------------------- drawing
 
-  private dottedOrbit(c: Ctx, s: number, r: number, color: string, gap = 2): void {
+  /** Places everything that depends on the hand for this frame. */
+  private pose(): void {
+    const t3 = this.t3;
+    t3.sync(this.model);
+    for (const item of ITEMS) {
+      const tint = item === 'marabou' || item === 'chenille' || item === 'hackle' ? this.hex() : undefined;
+      t3.setItem(item, this.itemVisible(item), 0, tint);
+    }
+    for (const s of this.model.strands) {
+      const f = this.free.get(s.id);
+      if (s.cut || !f) {
+        t3.hideFree(s);
+        continue;
+      }
+      const e = this.model.end(s);
+      let tension: Tension = 'ok';
+      if (this.hand.kind === 'wind' && this.hand.s === s) {
+        tension = this.heldR < T.ringMin ? 'slack' : s.kind === 'thread' && this.heldR > T.ringMax ? 'danger' : 'ok';
+        if (tension === 'danger' && Math.floor(this.time * 20) % 3 === 0) sfx.creak((this.heldR - T.ringMax) / (T.ringSnap - T.ringMax));
+      }
+      t3.setFree(s, t3.rotorToWorld(e.x, e.th, e.r), f.pos, tension);
+    }
+    if (this.hand.kind === 'carry') {
+      const at = t3.onHookPlane(input.x, input.y);
+      if (this.hand.item === 'marabou') t3.showCarryBundle(at, this.hand.dir, this.hand.color);
+      else t3.showCarryStrand(at, STRAND_OF[this.hand.item]!, this.hand.color);
+    } else t3.hideCarry();
+  }
+
+  private dottedOrbit(c: Ctx, s: number, r: number, color: string, gap: number): void {
     c.fillStyle = color;
     const n = Math.max(48, Math.round(r * 420));
     for (let i = 0; i < n; i += gap) {
-      const p = this.t3.orbitScreen(s, (i / n) * Math.PI * 2, r);
+      const p = this.t3.orbitScreen(s, (i / n) * TAU, r);
       c.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
     }
   }
 
-  draw(c: Ctx): void {
-    const ready = this.time >= this.pauseUntil;
+  private contextHint(): string {
+    if (this.time < this.hintUntil) return this.hint;
+    const m = this.model;
+    const thread = this.thread();
+    if (this.hand.kind === 'carry') return this.hand.item === 'marabou' ? 'Let go on the hook to lay it there. F flips it end for end.' : 'Let go on the hook where you want it to start.';
+    if (this.hand.kind === 'scissors') return 'Click a strand, a loose end or a plume to snip it. X puts the scissors down.';
+    if (this.hand.kind === 'wind') return this.hand.s.kind === 'thread' ? 'Circle the hook to wrap. Circle farther along the hook to move the wraps.' : 'Wind it on. When you are done, let it hang and tie it off with thread.';
+    if (!thread && !m.strands.length && !m.bundles.length) return 'Drag the bobbin onto the hook to start your thread. Then tie whatever you like.';
+    if (!thread) return 'No thread on the hook. Drag the bobbin onto it.';
+    for (const b of m.bundles) if (!this.secured.get(b.id)) return 'The marabou is only resting there. Wrap thread over it to tie it in.';
+    for (const s of m.strands) if (s.kind !== 'thread' && !s.cut && !this.secured.get(s.id)) return `Wrap thread over the end of the ${s.kind} to tie it in.`;
+    for (const s of m.strands) if (s.kind !== 'thread' && !s.cut && m.turns(s) > 1 && !this.tied.get(s.id)) return `Let the ${s.kind} hang, wrap thread over its end to tie it off, then snip the extra.`;
+    for (const s of m.strands) if (s.kind !== 'thread' && !s.cut && this.tied.get(s.id)) return `The ${s.kind} is tied off. Snip the extra with the scissors.`;
+    for (const s of m.strands) if (s.kind !== 'thread' && !s.cut && m.turns(s) <= 1) return `Hold the end of the ${s.kind} and circle the hook to wind it on.`;
+    return 'Hold the bobbin and circle to wrap. Drag materials on. FINISH when you like it.';
+  }
 
-    if (isWrap(this.step) && this.grabbed && ready) this.drawRing(c);
-    if (this.step === 'tail') this.drawTailGhost(c);
-    if (this.step === 'snip' && this.grabbed) {
-      const { from } = this.hanging();
-      const a = this.t3.toScreen(from);
-      frame(c, a.x - 5, a.y + 2, 11, 11, INK.good);
+  draw(c: Ctx): void {
+    const t3 = this.t3;
+    if (this.done) {
+      fx.draw(c);
+      this.drawResult(c);
+      cursor(c, input.x, input.y, INK.dark);
+      return;
     }
 
-    // The item to pick up gets a label.
-    const need = this.neededItem();
-    if (need && ready) {
-      const span = this.t3.itemSpan(need);
-      const at = { x: (span.a.x + span.b.x) / 2, y: Math.min(span.a.y, span.b.y) };
-      const label = need === 'marabou' ? 'DRAG ME' : 'CLICK';
-      panel(c, at.x - 22, at.y - 32, 44, 11);
-      textC(c, label, at.x, at.y - 30, COLORS.accent);
+    // Where a material is resting but not yet held: a dashed bracket to wrap over.
+    for (const b of this.model.bundles) {
+      if (this.secured.get(b.id)) continue;
+      const span = this.model.onShank(b);
+      if (!span) continue;
+      const a = t3.shankScreen(xToS(span[0]));
+      const e = t3.shankScreen(xToS(Math.min(span[1], span[0] + 0.9)));
+      this.bracket(c, a, e);
+    }
+    for (const s of this.model.strands) {
+      if (s.kind === 'thread' || s.cut || this.secured.get(s.id)) continue;
+      const a = t3.shankScreen(xToS(s.anchorX - 0.14));
+      const e = t3.shankScreen(xToS(s.anchorX + 0.14));
+      this.bracket(c, a, e);
+    }
+
+    if (this.hand.kind === 'wind') this.drawRing(c, this.hand.s);
+    if (this.hand.kind === 'carry') {
+      const hit = t3.shankHit(input.x, input.y);
+      if (hit.dist <= T.dropNear && hit.s > -0.08 && hit.s < 1.1) {
+        const p = t3.shankScreen(Math.max(0, Math.min(1, hit.s)));
+        frame(c, p.x - 4, p.y - 4, 9, 9, INK.good);
+      }
+    }
+
+    // Loose ends you can pick up light up under the cursor.
+    if (this.hand.kind === 'empty') {
+      for (const s of this.model.strands) {
+        const f = this.free.get(s.id);
+        if (s.cut || !f) continue;
+        const q = t3.toScreen(f.pos);
+        if (Math.hypot(q.x - input.x, q.y - input.y) <= T.grab) frame(c, q.x - 7, q.y - 7, 15, 15, INK.good);
+      }
+    }
+
+    // Bench labels.
+    for (const item of ITEMS) {
+      if (!this.itemVisible(item)) continue;
+      const sp = t3.itemSpan(item);
+      const hot = this.hand.kind === 'empty' && t3.itemDistance(item, input.x, input.y) <= 16;
+      textC(c, LABEL[item], (sp.a.x + sp.b.x) / 2, Math.max(sp.a.y, sp.b.y) + 9, hot ? COLORS.accent : '#c9bfa8');
     }
 
     fx.draw(c);
-    this.drawHeader(c);
-    if (this.step === 'done') this.drawResult(c);
 
-    // Cursor: nothing while wrapping (the bobbin is the cursor), scissors when snipping.
-    if (this.step === 'snip' && this.grabbed) {
+    // Top bar: one line about what would make sense next. It is a hint, never a rule.
+    const hint = this.contextHint();
+    panel(c, 0, 0, W, 14);
+    textC(c, hint, W / 2, 4, this.time < this.hintUntil ? COLORS.accent : COLORS.text);
+
+    // Colors.
+    text(c, 'COLOR', 4, 22, INK.dark);
+    SWATCHES.forEach((s, i) => {
+      rect(c, 5, 34 + i * 14, 12, 12, s.hex);
+      frame(c, 4, 33 + i * 14, 14, 14, i === this.color ? INK.dark : INK.dim);
+      if (i === this.color) frame(c, 3, 32 + i * 14, 16, 16, INK.dark);
+    });
+
+    this.button(c, BTN_FINISH, 'FINISH', true);
+    this.button(c, BTN_RECIPE, this.showRecipe ? 'HIDE' : 'RECIPE', false);
+    if (this.showRecipe) {
+      const w = 178;
+      panel(c, W - w - 4, 50, w, RECIPE.length * 9 + 8);
+      RECIPE.forEach((l, i) => text(c, l, W - w, 54 + i * 9, i === 0 ? COLORS.accent : COLORS.text));
+    }
+
+    // Cursor.
+    if (this.hand.kind === 'scissors') {
       line(c, input.x - 5, input.y - 5, input.x + 4, input.y + 4, INK.dark);
       line(c, input.x - 5, input.y + 5, input.x + 4, input.y - 4, INK.dark);
       disc(c, input.x - 6, input.y - 6, 1, INK.gold);
       disc(c, input.x - 6, input.y + 6, 1, INK.gold);
-    } else if (!this.held) cursor(c, input.x, input.y, INK.dark);
+    } else if (this.hand.kind === 'empty') cursor(c, input.x, input.y, INK.dark);
   }
 
-  private drawRing(c: Ctx): void {
-    const s = this.ringS();
-    const k = this.ringScale();
-    const sp = this.spinner;
-    const slack = this.held && this.radius < T.ringMin * k;
-    const danger = this.held && this.radius > T.ringMax * k;
-    // The good band: two solid edges with a light hatch between them.
-    for (const f of [0.25, 0.5, 0.75]) this.dottedOrbit(c, s, (T.ringMin + (T.ringMax - T.ringMin) * f) * k, INK.hatch, 6);
-    this.dottedOrbit(c, s, T.ringMin * k, slack ? INK.warn : INK.good, 1);
-    this.dottedOrbit(c, s, T.ringMax * k, danger ? INK.warn : INK.good, 1);
-    this.dottedOrbit(c, s, T.ringSnap * k, INK.warn, 4);
-    const mid = this.t3.shankScreen(s);
-    if (slack) textC(c, 'pull tighter', mid.x, mid.y - 84, INK.warn);
-    // Still holding the button from the last step: say what to do.
-    if (!this.held && input.isDown('Mouse0')) textC(c, 'let go, then grip again', mid.x, mid.y - 84, INK.dark);
-    else if (!this.held && sp.turns < 0.05) textC(c, 'hold the mouse button here', mid.x, mid.y - 84, INK.dark);
-    // Until the first wrap is underway, a ghost orbits to show the move.
-    if (!this.held && sp.turns < 0.3) {
-      const midR = ((T.ringMin + T.ringMax) / 2) * k;
-      for (let i = 0; i < 6; i++) {
-        const p = this.t3.orbitScreen(s, this.time * 4 - i * 0.22, midR);
-        rect(c, p.x - 1, p.y - 1, i === 0 ? 3 : 2, i === 0 ? 3 : 2, i < 2 ? INK.dark : INK.dim);
-      }
+  private bracket(c: Ctx, a: { x: number; y: number }, b: { x: number; y: number }): void {
+    const blink = Math.floor(this.time * 3) % 2 === 0;
+    const col = blink ? INK.warn : INK.gold;
+    for (const p of [a, b]) {
+      line(c, p.x, p.y - 12, p.x, p.y + 12, col);
     }
-    // Turn pips.
-    const at = this.t3.shankScreen(s);
-    const n = sp.need;
-    for (let i = 0; i < n; i++) {
-      const x = Math.round(at.x - n * 6 + i * 12);
-      const y = Math.round(at.y + 78);
-      rect(c, x, y, 9, 5, INK.dark);
-      const fill = Math.max(0, Math.min(1, sp.turns - i));
-      if (fill > 0) rect(c, x + 1, y + 1, Math.round(7 * fill), 3, fill >= 1 ? COLORS.accent : COLORS.text);
-    }
-    if (this.step === 'whip') {
-      const w = 90;
-      rect(c, at.x - w / 2 - 1, at.y + 86, w + 2, 6, INK.dark);
-      const left = this.whipLeft / T.whipTime;
-      rect(c, at.x - w / 2, at.y + 87, Math.round(w * left), 4, left > 0.4 ? COLORS.good : COLORS.miss);
-    }
+    textC(c, 'thread here', (a.x + b.x) / 2, Math.min(a.y, b.y) - 22, col);
   }
 
-  private drawTailGhost(c: Ctx): void {
-    const idealTip = SHANK_X0 - SHANK_LEN;
-    const pts = [
-      new THREE.Vector3(SHANK_X0, 0.14, 0),
-      new THREE.Vector3(idealTip, 0.34, 0),
-      new THREE.Vector3(idealTip, -0.22, 0),
-      new THREE.Vector3(SHANK_X0, -0.06, 0),
-    ].map((v) => this.t3.toScreen(v));
-    let color = INK.dark;
-    if (this.dragging) {
-      const tip = this.plumeAt.x - T.plumeLen * SHANK_LEN;
-      const onHook = Math.abs(this.plumeAt.y) <= 0.75;
-      const err = Math.abs(tip - idealTip) / SHANK_LEN;
-      color = !onHook ? INK.dim : err <= T.tailSpot ? INK.good : INK.warn;
-      if (onHook) {
-        // A marker at the plume's tip, to line up with the end of the ghost.
-        const a = this.t3.toScreen(new THREE.Vector3(tip, 0.5, 0));
-        const b = this.t3.toScreen(new THREE.Vector3(tip, -0.4, 0));
-        line(c, a.x, a.y, b.x, b.y, color);
-        if (err <= T.tailSpot) textC(c, 'let go', a.x, a.y - 10, INK.good);
-      }
-    }
-    if (!this.dragging) textC(c, 'tail goes here', (pts[0].x + pts[1].x) / 2, pts[1].y - 12, INK.dark);
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i];
-      const b = pts[(i + 1) % pts.length];
-      const d = Math.hypot(b.x - a.x, b.y - a.y);
-      c.fillStyle = color;
-      for (let s = 0; s < d; s += 3) c.fillRect(Math.round(a.x + ((b.x - a.x) * s) / d), Math.round(a.y + ((b.y - a.y) * s) / d), 2, 1);
-    }
+  private button(c: Ctx, r: { x: number; y: number; w: number; h: number }, label: string, strong: boolean): void {
+    const hot = inRect(r, input.x, input.y);
+    panel(c, r.x, r.y, r.w, r.h, hot ? '#3a3d45' : COLORS.panel);
+    textC(c, label, r.x + r.w / 2, r.y + 3, strong || hot ? COLORS.accent : COLORS.text);
   }
 
-  private prompt(): string {
-    if (this.time < this.hintUntil) return this.hint;
-    const grab = this.neededItem();
-    switch (this.step) {
-      case 'thread':
-        return 'Hold the mouse button and circle the hook. Keep the bobbin in the ring.';
-      case 'tail':
-        return this.dragging ? 'Line the tip up with the end of the ghost, then let go.' : 'Drag the marabou onto the hook.';
-      case 'lock':
-        return 'Two wraps to tie the tail in.';
-      case 'body':
-        return grab ? 'Pick up the chenille.' : 'Four wraps forward for the body.';
-      case 'hackle':
-        return grab ? 'Pick up the hackle feather.' : 'Four wraps. The ring tightens as the feather runs out.';
-      case 'whip':
-        return 'Whip finish: three wraps, fast!';
-      case 'snip':
-        return grab ? 'Pick up the scissors.' : 'Snip the thread close to the head.';
-      default:
-        return '';
+  private drawRing(c: Ctx, s: Strand): void {
+    const at = this.ringS;
+    const slack = this.heldR < T.ringMin;
+    if (s.kind === 'thread') {
+      const danger = this.heldR > T.ringMax;
+      for (const f of [0.25, 0.5, 0.75]) this.dottedOrbit(c, at, T.ringMin + (T.ringMax - T.ringMin) * f, INK.hatch, 6);
+      this.dottedOrbit(c, at, T.ringMin, slack ? INK.warn : INK.good, 1);
+      this.dottedOrbit(c, at, T.ringMax, danger ? INK.warn : INK.good, 1);
+      this.dottedOrbit(c, at, T.ringSnap, INK.warn, 4);
+    } else {
+      this.dottedOrbit(c, at, T.ringMin, slack ? INK.warn : INK.good, 2);
+      this.dottedOrbit(c, at, T.reach, INK.dim, 4);
     }
-  }
-
-  private drawHeader(c: Ctx): void {
-    panel(c, 0, 0, W, 29);
-    const parts = partScores(this.rec);
-    const cur = CHIP_OF[this.step];
-    CHIPS.forEach((name, i) => {
-      const x = 24 + i * 90;
-      const done = i < cur;
-      const color = i === cur ? COLORS.accent : done ? (parts[i].score >= 0.85 ? COLORS.good : parts[i].score >= 0.55 ? COLORS.accent : COLORS.miss) : COLORS.dim;
-      rect(c, x, 4, 7, 7, done ? color : '#15161a');
-      frame(c, x, 4, 7, 7, color);
-      text(c, name, x + 11, 5, color);
-      if (done) text(c, parts[i].word, x + 11 + name.length * 5 + 5, 5, COLORS.dim);
-    });
-    if (this.step !== 'done') textC(c, this.prompt(), W / 2, 18, this.time < this.hintUntil ? COLORS.accent : COLORS.text);
-    else textC(c, 'Woolly Bugger', W / 2, 18, COLORS.text);
-    if (this.banner && this.time - this.banner.at < 1.1 && this.step !== 'done') {
-      const k = Math.min(1, (this.time - this.banner.at) / 0.12);
-      const y = 40 - Math.round((1 - k) * 8);
-      textBigC(c, this.banner.text, W / 2, y, this.banner.color, 2);
-    }
+    const mid = this.t3.shankScreen(at);
+    if (slack) textC(c, 'pull tighter', mid.x, mid.y - 74, INK.warn);
+    const turns = this.model.turns(s);
+    const label = `${turns.toFixed(1)} turns`;
+    panel(c, mid.x - textWidth(label) / 2 - 4, mid.y + 72, textWidth(label) + 8, 11);
+    textC(c, label, mid.x, mid.y + 74, COLORS.text);
   }
 
   private drawResult(c: Ctx): void {
-    const r = this.result!;
-    const age = this.time - this.doneAt;
-    if (age < 0.75) return;
-    const y = 176;
-    panel(c, W / 2 - 120, y, 240, 78);
-    // The stamp slams in oversized, then settles.
-    const big = age < 0.87 ? 3 : 2;
-    textBigC(c, r.stamp.toUpperCase(), W / 2, y + (big === 3 ? 4 : 7), COLORS.accent, big);
-    textC(c, `grade ${r.score}`, W / 2, y + 24, COLORS.text);
-    r.parts.forEach((p, i) => {
-      const x = W / 2 - 108 + i * 44;
-      const col = p.score >= 0.85 ? COLORS.good : p.score >= 0.55 ? COLORS.accent : COLORS.miss;
-      rect(c, x, y + 37, 38, 4, '#15161a');
-      rect(c, x, y + 37, Math.round(38 * p.score), 4, col);
-      text(c, p.name, x, y + 44, COLORS.dim);
+    const d = this.done!;
+    const s = d.summary;
+    const age = this.time - d.at;
+    panel(c, 0, 0, W, 14);
+    textC(c, 'Your fly', W / 2, 4, COLORS.text);
+    if (age < 0.8) return;
+    const notes = s.notes.slice(0, 3);
+    const h = 86 + notes.length * 9;
+    const y = H - h - 4;
+    panel(c, W / 2 - 130, y, 260, h);
+    textC(c, s.name === 'Something New' || s.name === 'Bare Hook' ? s.name : `Looks like a ${s.name}`, W / 2, y + 6, COLORS.text);
+    const big = age < 0.92 ? 3 : 2;
+    textBigC(c, s.stamp.toUpperCase(), W / 2, y + (big === 3 ? 15 : 18), COLORS.accent, big);
+    const rows: [string, number, string][] = [
+      ['MOVEMENT', s.movement, 'fish notice it from farther'],
+      ['PROFILE', s.profile, 'tempts bigger fish'],
+      ['BUILD', s.build, 'kinder timing on the water'],
+    ];
+    rows.forEach(([name, v, what], i) => {
+      const ry = y + 36 + i * 11;
+      text(c, name, W / 2 - 120, ry, COLORS.text);
+      rect(c, W / 2 - 68, ry + 1, 60, 5, '#15161a');
+      rect(c, W / 2 - 68, ry + 1, Math.round(60 * (v / 100)), 5, v >= 70 ? COLORS.good : v >= 40 ? COLORS.accent : COLORS.miss);
+      text(c, what, W / 2 - 2, ry, COLORS.dim);
     });
-    if (this.rec.snaps) textC(c, `${this.rec.snaps} snapped thread${this.rec.snaps > 1 ? 's' : ''}`, W / 2, y + 55, COLORS.miss);
-    if (age > 1.2) textC(c, 'ENTER or click: into the fly box     R: tie another', W / 2, y + 66, COLORS.dim);
+    notes.forEach((n, i) => textC(c, n, W / 2, y + 71 + i * 9, COLORS.miss));
+    if (age > 1.3) textC(c, 'ENTER or click: into the fly box     R: tie another', W / 2, y + h - 11, COLORS.dim);
   }
 
   // ---------------------------------------------------------------- test bot
 
-  /** A scripted hand for the browser tests: 'careful' or 'sloppy'. */
-  startBot(kind: 'careful' | 'sloppy'): void {
-    this.bot = kind;
-    this.botStepSeen = null;
+  /** A scripted pair of hands for the browser tests. It uses the same mouse path a player does. */
+  startBot(kind: 'bugger' | 'untied'): void {
     input.botDriving = true;
+    this.botGen = this.botScript(kind);
   }
 
-  private botStep(dt: number): void {
-    if (!this.bot) return;
-    const careful = this.bot === 'careful';
-    const click = (x: number, y: number) => {
-      input.move(x, y);
+  private *botScript(kind: 'bugger' | 'untied'): Generator<void, void, void> {
+    const t3 = this.t3;
+    const m = this.model;
+    const self = this;
+    function* wait(n: number): Generator<void, void, void> {
+      for (let i = 0; i < n; i++) yield;
+    }
+    function* glide(x: number, y: number, n = 6): Generator<void, void, void> {
+      const x0 = input.x;
+      const y0 = input.y;
+      for (let i = 1; i <= n; i++) {
+        input.move(x0 + ((x - x0) * i) / n, y0 + ((y - y0) * i) / n);
+        yield;
+      }
+    }
+    function* click(x: number, y: number): Generator<void, void, void> {
+      yield* glide(x, y, 4);
       input.press('Mouse0', 0);
+      yield;
       input.release('Mouse0', 0);
-    };
-    if (this.step !== this.botStepSeen) {
-      this.botStepSeen = this.step;
-      this.botT = 0;
+      yield* wait(4);
+    }
+    function* drag(item: Item, s: number): Generator<void, void, void> {
+      const sp = t3.itemSpan(item);
+      yield* glide((sp.a.x + sp.b.x) / 2, (sp.a.y + sp.b.y) / 2, 5);
+      input.press('Mouse0', 0);
+      yield;
+      const g = t3.shankScreen(s);
+      yield* glide(g.x, g.y - 3, 10);
       input.release('Mouse0', 0);
-      return;
+      yield* wait(16);
     }
-    if (this.step === 'done') {
-      this.bot = null;
-      input.botDriving = false;
-      return;
-    }
-    if (this.time < this.pauseUntil + 0.1) return;
-    this.botT += dt;
-    const need = this.neededItem();
-    if (this.step === 'tail') {
-      const from = this.t3.itemScreen('marabou');
-      // Careful: the tip lands on the ghost. Sloppy: far up the shank, so the tail is a stub.
-      const forward = careful ? (T.plumeLen - 1) * SHANK_LEN : 3.0;
-      const to = this.t3.toScreen(new THREE.Vector3(SHANK_X0 + forward, 0.1, 0));
-      if (!this.dragging) {
-        if (this.botT < 0.1) return;
-        input.move(from.x, from.y);
-        input.press('Mouse0', 0);
-        this.botT = 0;
-        return;
-      }
-      const k = Math.min(1, this.botT / 0.6);
-      input.move(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k);
-      if (this.botT > 0.8) input.release('Mouse0', 0);
-      return;
-    }
-    if (need) {
-      const at = this.t3.itemScreen(need);
-      if (this.botT > 0.15) {
-        click(at.x, at.y);
-        this.botT = 0;
-      }
-      return;
-    }
-    if (this.step === 'snip') {
-      if (this.botT < 0.3) return;
-      const { from, to } = this.hanging();
-      const p = this.t3.toScreen(from.clone().lerp(to, careful ? 0.1 : 0.78));
-      click(p.x, p.y);
-      this.botT = 0;
-      return;
-    }
-    if (isWrap(this.step)) {
-      const k = this.ringScale();
-      const r = careful ? ((T.ringMin + T.ringMax) / 2) * k : T.ringMin * k * 0.6;
-      const speed = this.step === 'whip' ? (careful ? 3 : 0.8) : careful ? 1.8 : 1.3;
-      if (!this.held) {
-        const p = this.t3.orbitScreen(this.ringS(), this.botAngle, r);
+    function* wind(str: Strand, turns: number, s0: number, s1: number, r = 0.7): Generator<void, void, void> {
+      const f = self.free.get(str.id)!;
+      const q = t3.toScreen(f.pos);
+      yield* glide(q.x, q.y, 5);
+      input.press('Mouse0', 0);
+      yield;
+      let a = t3.polar(s0, input.x, input.y).a;
+      const st = t3.orbitScreen(s0, a, r);
+      yield* glide(st.x, st.y, 5);
+      const n = Math.ceil((Math.abs(turns) * TAU) / 0.4);
+      for (let i = 1; i <= n; i++) {
+        a += Math.sign(turns) * 0.4;
+        const p = t3.orbitScreen(s0 + ((s1 - s0) * i) / n, a, r);
         input.move(p.x, p.y);
-        input.press('Mouse0', 0);
-        return;
+        yield;
       }
-      this.botAngle += speed * Math.PI * 2 * Math.min(dt, 0.05);
-      const p = this.t3.orbitScreen(this.ringS(), this.botAngle, r);
-      input.move(p.x, p.y);
+      input.release('Mouse0', 0);
+      yield* wait(28); // let it swing down and settle
     }
+    function* snip(str: Strand): Generator<void, void, void> {
+      const f = self.free.get(str.id)!;
+      const e = m.end(str);
+      const a = t3.toScreen(t3.rotorToWorld(e.x, e.th, e.r));
+      const b = t3.toScreen(f.pos);
+      yield* click((a.x + b.x) / 2, (a.y + b.y) / 2);
+    }
+    const last = () => m.strands[m.strands.length - 1];
+
+    yield* wait(10);
+    if (kind === 'untied') {
+      // Lays things on and winds them, but never uses thread to hold anything.
+      yield* drag('marabou', 0.3);
+      yield* drag('chenille', 0.1);
+      yield* wait(10);
+      yield* click(BTN_FINISH.x + 10, BTN_FINISH.y + 5);
+      return;
+    }
+    yield* drag('bobbin', 0.9);
+    const thread = last();
+    yield* wind(thread, 5, 0.9, 0.05);
+    yield* drag('marabou', 0.3);
+    yield* wind(thread, 4, 0.07, 0.07);
+    yield* drag('chenille', 0.1);
+    const chen = last();
+    yield* click(11, 34 + 2 * 14 + 6); // brown
+    yield* drag('hackle', 0.13);
+    const hack = last();
+    yield* wind(thread, 4.5, 0.11, 0.12);
+    yield* wind(thread, 4, 0.12, 0.9);
+    yield* wind(chen, 7.5, 0.1, 0.84, 0.75);
+    yield* wind(thread, 4, 0.86, 0.85);
+    const sc = t3.itemSpan('scissors');
+    yield* click((sc.a.x + sc.b.x) / 2, (sc.a.y + sc.b.y) / 2);
+    yield* snip(chen);
+    input.press('KeyX', 0);
+    input.release('KeyX', 0);
+    yield* wait(4);
+    yield* wind(hack, 5, 0.13, 0.84, 0.75);
+    yield* wind(thread, 4, 0.86, 0.86);
+    input.press('KeyX', 0);
+    input.release('KeyX', 0);
+    yield* wait(4);
+    yield* snip(hack);
+    // Trim the marabou butt that is lying forward over the shank.
+    const butt = t3.toScreen(t3.rotorToWorld(sToX(0.17), m.bundles[0].th, m.bundles[0].r));
+    yield* click(butt.x, butt.y);
+    input.press('KeyX', 0);
+    input.release('KeyX', 0);
+    yield* wait(4);
+    yield* wind(thread, 4, 0.9, 0.93);
+    yield* click(BTN_FINISH.x + 10, BTN_FINISH.y + 5);
   }
 
   debug() {
-    return { step: this.step, rec: this.rec, result: this.result, bot: this.bot, age: this.time - this.doneAt };
+    return {
+      done: !!this.done,
+      age: this.done ? this.time - this.done.at : 0,
+      summary: this.done?.summary ?? null,
+      live: this.model.summary(),
+      hand: this.hand.kind,
+      strands: this.model.strands.map((s) => ({ kind: s.kind, turns: this.model.turns(s), cut: s.cut, secured: this.secured.get(s.id) ?? false, x: xToS(this.model.end(s).x) })),
+      bundles: this.model.bundles.map((b) => ({ bound: this.model.bundleBound(b), from: xToS(Math.min(b.xHand, b.xTip)), to: xToS(Math.max(b.xHand, b.xTip)) })),
+      bot: !!this.botGen,
+    };
   }
 }
