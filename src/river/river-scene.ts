@@ -35,7 +35,7 @@ import { drawFight, drawFish, drawTroutSide, TROUT_LEN } from '../fight/fight-vi
 import { generatePattern, seedFor } from '../fight/patterns';
 import { CastPhrase, type StrokeResult } from './cast';
 import { makeFish, onStrip, spook, stepFish, type RiverFish } from './fish';
-import { driftStep, flowAt, inWater } from './flow';
+import { beatPulse, driftStep, flowAt, inWater } from './flow';
 import { River3D } from './river3d';
 
 type Mode = 'aim' | 'cast' | 'shoot' | 'swing' | 'strike' | 'fight' | 'card';
@@ -66,6 +66,7 @@ const BEAT_RING: P = { x: ANGLER.x - 16, y: ANGLER.y - 34 };
 const TEST_FLY: Fly = { id: 'test', pattern: 'woolly', grade: 60, movement: 70, profile: 70, stamp: 'Test', tiedAt: 0 };
 const SHADOW = '#234a5e';
 const STREAK = '#4d7d94';
+const STREAK_HOT = '#6a9ab0';
 const ROD_KEYS = ['Mouse0']; // the rod hand: cast strokes
 const LINE_KEYS = ['Space']; // the line hand: hauls, strips, strip-sets
 const JCOLOR: Record<Judgement, string> = { perfect: COLORS.perfect, good: COLORS.good, miss: COLORS.miss };
@@ -83,9 +84,10 @@ export class RiverScene implements Scene {
     '   between clicks while casting: haul for more line',
     '   on the beat with the fly in the water: strip it',
     'Click with the fly in the water: pick up and recast',
-    'Hookset  SPACE or click as the ring closes (between beats)',
+    'Hookset  CLICK on the beat the ring closes',
     'Fight  mouse on the circles, Z / X / click on the beat',
-    'HOLD notes: hold and follow.  LET GO: release for a beat',
+    'Purple track: press, keep holding, follow the fish',
+    'LET GO: release everything for that beat',
   ];
 
   private r3d = new River3D();
@@ -95,7 +97,7 @@ export class RiverScene implements Scene {
   private target: P = { x: 260, y: 180 };
   private targetOk = true;
   private stroke: { dir: 'back' | 'forward'; at: number; j: Judgement; from: P } | null = null;
-  private shoot: { from: P; at: number; landing: Landing } | null = null;
+  private shoot: { from: P; at: number; landAt: number; landing: Landing } | null = null;
   private flyPos: P | null = null;
   private lineLen = 0;
   private stripLeft = 0;
@@ -120,6 +122,9 @@ export class RiverScene implements Scene {
   private lastCollapse: P | null = null;
   private wobbleAt = -9;
   private hauledAt = -9;
+  private beatNow = 0; // beat position of the music this frame
+  private flow = 1; // how fast the current is moving this instant (it surges on the beat)
+  private strippedAtStrike = false;
   private hitAt = -9;
   private tug = 0; // +1 just after a hit (the fish is pulled toward you), -1 after a miss
   private tugAt = -9;
@@ -166,6 +171,7 @@ export class RiverScene implements Scene {
 
   exit(): void {
     music.stop();
+    sfx.holdTone(false);
     input.botDriving = false;
     this.botMode = 'none';
   }
@@ -204,7 +210,7 @@ export class RiverScene implements Scene {
         if (t >= f.respawnAt) this.fishes[i] = this.newFish(f.spot, t);
         continue;
       }
-      stepFish(f, t, dt, fly, this.sight());
+      stepFish(f, t, dt, fly, this.sight(), this.beatNow);
     }
   }
 
@@ -241,6 +247,9 @@ export class RiverScene implements Scene {
 
     this.botStep(t);
     const presses = input.drain().filter((p) => p.type === 'down');
+    // Where we are in the music. The water and the fish move to it.
+    this.beatNow = beatAt(music.timing, t, save.offset);
+    this.flow = beatPulse(this.beatNow);
     this.updateStreaks(dt);
     this.updateFish(t, dt);
 
@@ -261,7 +270,7 @@ export class RiverScene implements Scene {
         break;
       }
       case 'shoot':
-        if (t - this.shoot!.at >= C.shootTime) this.land(this.shoot!.landing, t);
+        if (t >= this.shoot!.landAt) this.land(this.shoot!.landing, t);
         break;
       case 'swing':
         this.updateSwing(presses, t, dt);
@@ -356,7 +365,9 @@ export class RiverScene implements Scene {
     if (this.cast.streak === 4 && r.kind !== 'deliver') fx.word(big.x, big.y, 'TIGHT LOOPS', COLORS.perfect, { dur: 0.8 });
     if (r.kind === 'deliver') {
       const landing = this.pickLanding(r.judgement);
-      this.shoot = { from, at: t, landing };
+      // The fly touches down a fixed slice of a beat after the stroke, so it lands in time too.
+      const landAt = Math.max(t + 0.12, beatTime(music.timing, r.beat + C.shootBeats) + save.offset);
+      this.shoot = { from, at: t, landAt, landing };
       this.mode = 'shoot';
       sfx.zip();
     }
@@ -420,7 +431,7 @@ export class RiverScene implements Scene {
       } else if (p.key === 'Mouse2' || p.key === 'KeyF') return this.pickUp();
       if (this.mode !== 'swing') return;
     }
-    let fly = driftStep(this.flyPos!, dt);
+    let fly = driftStep(this.flyPos!, dt * this.flow);
     if (this.stripLeft > 0) {
       const d = Math.min(this.stripLeft, S.stripSpeed * dt);
       this.stripLeft -= d;
@@ -474,6 +485,7 @@ export class RiverScene implements Scene {
     this.strikeBeat = beat + TUNING.take.beatsAfter;
     this.strikeFrom = { ...f.pos };
     this.strikeBegan = t;
+    this.strippedAtStrike = false;
     this.mode = 'strike';
     sfx.strikeCue(beatTime(music.timing, this.strikeBeat) + save.offset);
     for (const o of this.fishes) if (o !== f && o.state === 'follow') o.state = 'return';
@@ -489,9 +501,16 @@ export class RiverScene implements Scene {
     f.pos = lerpP(this.strikeFrom, fly, lunge * lunge);
     f.heading = Math.atan2(fly.y - f.pos.y, fly.x - f.pos.x);
     for (const p of presses) {
-      if (!(HIT_KEYS.includes(p.key) || p.key === 'Space')) continue;
+      const line = p.key === 'Space';
+      if (!HIT_KEYS.includes(p.key) && !line) continue;
       const err = p.time - save.offset - due;
       if (err < -TUNING.timing.miss) continue; // an ordinary strip while the fish winds up
+      if (line && !TUNING.take.stripSets) {
+        // Still stripping when it hit. That is the line hand; the hook is set with the rod.
+        this.strippedAtStrike = true;
+        fx.word(fly.x, fly.y - 14, 'CLICK!', COLORS.accent, { dur: 0.4 });
+        continue;
+      }
       const j = judge(err, this.fly.grade);
       if (j === 'miss') return this.missHook(f, t, err < 0 ? 'Too early' : 'Too late');
       sfx.hooked();
@@ -499,9 +518,9 @@ export class RiverScene implements Scene {
       fx.ring(fly.x, fly.y, 4, 26, 0.4, COLORS.accent);
       fx.burst(fly.x, fly.y, 12, COLORS.text, { speed: 55, up: 25, g: 140 });
       fx.word(fly.x, fly.y - 26, 'FISH ON', COLORS.accent, { big: true, dur: 1.1 });
-      return this.startFight(f, { ...fly }, t);
+      return this.startFight(f, { ...fly }, t, this.strikeBeat);
     }
-    if (t - save.offset > due + TUNING.timing.good * windowScale(this.fly.grade)) this.missHook(f, t, 'Too late');
+    if (t - save.offset > due + TUNING.timing.good * windowScale(this.fly.grade)) this.missHook(f, t, this.strippedAtStrike ? 'You kept stripping' : 'Too late');
   }
 
   private missHook(f: RiverFish, t: number, why: string): void {
@@ -510,14 +529,15 @@ export class RiverScene implements Scene {
     fx.burst(fly.x, fly.y, 8, COLORS.text, { speed: 40, up: 15, g: 120 });
     f.state = 'hold';
     spook(f, fly, t, A.missCooldown);
-    this.say(`${why}: it spat the fly. The strike comes between beats.`, t, 3);
+    this.say(`${why}: it spat the fly. Click on the beat the ring closes.`, t, 3);
     this.striker = null;
     this.mode = 'swing';
   }
 
   // ---------------------------------------------------------------- fight
 
-  private startFight(f: RiverFish, at: P, t: number): void {
+  /** `hookBeat` is the beat the hook was set on; the first note comes a set number of beats later. */
+  private startFight(f: RiverFish, at: P, t: number, hookBeat?: number): void {
     f.state = 'hooked';
     this.fightsStarted++;
     const notes = generatePattern({
@@ -527,8 +547,8 @@ export class RiverScene implements Scene {
       seed: seedFor(f.species, f.size, save.catches.length * 131 + this.fightsStarted * 7 + Math.floor(this.rand() * 1e6)),
       start: at,
     });
-    const lead = (TUNING.fight.startDelayBeats * 60) / music.timing.bpm;
-    const startBeat = nextBeatOnGrid(music.timing, t, lead, 2, save.offset);
+    const delay = Math.max(0.5, TUNING.fight.startDelayBeats);
+    const startBeat = hookBeat !== undefined ? hookBeat + delay : nextBeatOnGrid(music.timing, t, (delay * 60) / music.timing.bpm, 1, save.offset);
     this.fight = new Fight(notes, music.timing, startBeat, this.fly.grade, save.offset, at);
     this.fightFish = f;
     this.fightHeading = f.heading;
@@ -543,6 +563,12 @@ export class RiverScene implements Scene {
     const fight = this.fight!;
     for (const p of presses) if (HIT_KEYS.includes(p.key)) fight.press(p.time, { x: p.x, y: p.y });
     fight.tick(t, { x: input.x, y: input.y }, input.isDown(...HIT_KEYS));
+    {
+      const bt = fight.beat(t);
+      const inRun = fight.notes.some((n) => n.kind === 'run' && bt >= n.beat && bt <= n.end);
+      const onFish = dist({ x: input.x, y: input.y }, fight.fishAt(t)) <= TUNING.fight.followRadius;
+      sfx.holdTone(fight.state === 'running' && inRun && onFish && input.isDown(...HIT_KEYS));
+    }
     const a = fight.fishAt(t - 0.04);
     const b = fight.fishAt(t);
     if (dist(a, b) > 0.4) this.fightHeading = Math.atan2(b.y - a.y, b.x - a.x);
@@ -619,6 +645,7 @@ export class RiverScene implements Scene {
   private finishFight(landed: boolean, t: number): void {
     const f = this.fightFish!;
     const fight = this.fight!;
+    sfx.holdTone(false);
     const at = fight.fishAt(t);
     f.state = 'gone';
     f.respawnAt = t + A.respawn;
@@ -662,17 +689,18 @@ export class RiverScene implements Scene {
     for (let i = 0; i < this.streaks.length; i++) {
       const s = this.streaks[i];
       const v = flowAt(s);
-      s.x += v.x * dt * 1.6;
-      s.y += v.y * dt * 1.6;
+      s.x += v.x * dt * 1.6 * this.flow;
+      s.y += v.y * dt * 1.6 * this.flow;
       s.life -= dt;
       if (s.life <= 0 || !inWater(s)) this.streaks[i] = this.newStreak(false);
     }
-    // Foam where the falls hit the pool.
+    // Foam where the falls hit the pool: it comes down in gouts on the beat.
     const a = CLIFF_FOOT[1];
     const b = CLIFF_FOOT[2];
-    for (let i = 0; i < 2; i++) {
+    const gouts = Math.random() < this.flow * 0.9 ? Math.min(6, Math.ceil(this.flow)) : 0;
+    for (let i = 0; i < gouts; i++) {
       const k = 0.18 + Math.random() * 0.64;
-      fx.burst(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 3, 1, '#cfe3ea', { speed: 14, life: 0.5, g: 30 });
+      fx.burst(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 3, 1, '#cfe3ea', { speed: 10 + 6 * this.flow, life: 0.5, g: 30 });
     }
   }
 
@@ -755,15 +783,19 @@ export class RiverScene implements Scene {
       const k = Math.min(s.life, s.max - s.life);
       if (k < 0.25) continue;
       const v = flowAt(s);
-      c.fillStyle = STREAK;
-      c.fillRect(Math.round(s.x), Math.round(s.y), Math.abs(v.x) > Math.abs(v.y) ? 3 : 1, Math.abs(v.x) > Math.abs(v.y) ? 1 : 3);
+      // On the surge the streaks stretch and catch the light.
+      const len = this.flow > 1.6 ? 5 : this.flow > 0.8 ? 3 : 2;
+      c.fillStyle = this.flow > 1.6 ? STREAK_HOT : STREAK;
+      c.fillRect(Math.round(s.x), Math.round(s.y), Math.abs(v.x) > Math.abs(v.y) ? len : 1, Math.abs(v.x) > Math.abs(v.y) ? 1 : len);
     }
 
     // Fish shadows.
     for (const f of this.fishes) {
       if (f.state === 'gone' || (f.state === 'hooked' && this.mode === 'fight')) continue;
       const busy = f.state === 'follow' || f.state === 'flee' || f.state === 'strike';
-      drawFish(c, f.pos, f.heading, f.size, SHADOW, t * (busy ? 16 : 5) + f.phase);
+      // One sweep of the tail per beat (two when it is excited, half for the big ones).
+      const sweeps = busy ? 2 : f.size === 'large' ? 0.5 : 1;
+      drawFish(c, f.pos, f.heading, f.size, SHADOW, (this.beatNow + f.spot) * Math.PI * 2 * sweeps);
     }
 
     // Aim line and target.
@@ -783,7 +815,7 @@ export class RiverScene implements Scene {
       }
     } else if (this.mode === 'shoot' && this.shoot) {
       // The delivery: the same loop, unrolling all the way out over the water.
-      const k = clamp((t - this.shoot.at) / C.shootTime, 0, 1);
+      const k = clamp((t - this.shoot.at) / (this.shoot.landAt - this.shoot.at), 0, 1);
       const land = this.shoot.landing.point;
       const d = dist(tip, land);
       const to = unit(tip, land);
@@ -828,7 +860,9 @@ export class RiverScene implements Scene {
       const fishAt = this.fight.fishAt(t);
       const k = clamp(1 - (t - this.tugAt) / 0.2, 0, 1) * this.tug * 6;
       const u = unit(fishAt, HAND);
-      drawFight(c, this.fight, t, { size: this.fightFish!.size, held: input.isDown(...HIT_KEYS), heading: this.fightHeading, pull: { x: u.x * k, y: u.y * k }, hitAge: t - this.hitAt });
+      const held = input.isDown(...HIT_KEYS);
+      const following = held && dist({ x: input.x, y: input.y }, fishAt) <= TUNING.fight.followRadius;
+      drawFight(c, this.fight, t, { size: this.fightFish!.size, held, following, heading: this.fightHeading, pull: { x: u.x * k, y: u.y * k }, hitAge: t - this.hitAt });
     }
 
     fx.draw(c);
@@ -845,12 +879,13 @@ export class RiverScene implements Scene {
     const { x, y } = ANGLER;
     const casting = this.stroke && (this.mode === 'cast' || this.mode === 'shoot');
     const lean = casting ? (this.stroke!.dir === 'back' ? -1 : 1) : 0;
+    const nod = this.beatNow - Math.floor(this.beatNow) < 0.14 ? 1 : 0; // a small nod on every beat
     rect(c, x - 3, y - 2, 3, 3, '#3b3b3b'); // boots
     rect(c, x + 1, y - 2, 3, 3, '#3b3b3b');
-    rect(c, x - 3 + lean, y - 14, 7, 12, '#c8553d'); // body
-    disc(c, x + lean, y - 17, 3, '#e8c9a0'); // head
-    rect(c, x - 4 + lean, y - 21, 9, 2, '#3b3b3b'); // hat brim
-    rect(c, x - 2 + lean, y - 23, 5, 2, '#3b3b3b');
+    rect(c, x - 3 + lean, y - 14 + nod, 7, 12 - nod, '#c8553d'); // body
+    disc(c, x + lean, y - 17 + nod, 3, '#e8c9a0'); // head
+    rect(c, x - 4 + lean, y - 21 + nod, 9, 2, '#3b3b3b'); // hat brim
+    rect(c, x - 2 + lean, y - 23 + nod, 5, 2, '#3b3b3b');
     // The rod bends against the stroke for an instant (it is loading), then springs straight.
     let flex = 0;
     if (casting) flex = (this.stroke!.dir === 'back' ? 1 : -1) * 5 * clamp(1 - (t - this.stroke!.at) / 0.14, 0, 1);
@@ -904,8 +939,9 @@ export class RiverScene implements Scene {
     const due = beatTime(music.timing, this.strikeBeat) + save.offset;
     const left = Math.max(0, due - t);
     circle(c, p.x, p.y, 7, COLORS.text);
-    circle(c, p.x, p.y, 7 + left * 46, COLORS.accent);
-    circle(c, p.x, p.y, 8 + left * 46, COLORS.accent);
+    circle(c, p.x, p.y, 7 + left * 40, COLORS.accent);
+    circle(c, p.x, p.y, 8 + left * 40, COLORS.accent);
+    textC(c, 'CLICK', p.x, p.y - 22 - Math.round(left * 40), COLORS.accent);
   }
 
   private drawHud(c: Ctx, t: number): void {
@@ -925,8 +961,14 @@ export class RiverScene implements Scene {
     else if (this.mode === 'aim') prompt = 'Aim at the water. Click on the beat to start the cast.';
     else if (this.mode === 'cast') prompt = save.catches.length < 2 ? 'Click on every beat: back, forward.  SPACE between clicks hauls for more line.' : '';
     else if (this.mode === 'swing') prompt = this.fishes.some((f) => f.state === 'follow') ? 'It is following! SPACE on the beat to make it strike.' : 'SPACE on the beat strips the fly.  Click to pick up and cast again.';
-    else if (this.mode === 'strike') prompt = 'Set the hook as the ring closes!';
-    else if (this.mode === 'fight' && this.fight && this.fight.beat(t) < 2 && save.catches.length === 0) prompt = 'Mouse onto each circle. Z, X or click as its ring closes.';
+    else if (this.mode === 'strike') prompt = 'Set the hook: CLICK on the beat the ring closes!';
+    else if (this.mode === 'fight' && this.fight && save.catches.length < 3) {
+      // Teach the two note shapes while the first few fish are being fought.
+      const b = this.fight.beat(t);
+      const run = this.fight.notes.find((n) => n.kind === 'run' && b > n.beat - 2.5 && b < n.end);
+      if (run) prompt = 'Purple track: press on its start, KEEP HOLDING, and follow the fish to the end.';
+      else if (b < 3 && save.catches.length === 0) prompt = 'Mouse onto each circle. Z, X or click as its ring closes.';
+    }
     if (prompt) {
       const w = textWidth(prompt) + 16;
       const hot = t < this.hintUntil || this.mode === 'strike';

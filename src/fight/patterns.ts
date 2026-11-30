@@ -104,11 +104,15 @@ export function generatePattern(inp: PatternInput): Note[] {
         continue;
       }
       if (ev.kind === 'tap') {
-        const shake = ev.move === 'shake';
+        // Near the end a fish that is still far from the net is hauled in, not left to shake in place.
+        const shake = ev.move === 'shake' && !(last && dist(pos, net) > 60);
         // In the last phrase the fish is dragged close to the net.
         const a = last ? net : anchor;
         const rg = last ? 40 : range;
-        pos = shake ? stepFrom(pos, 9, Math.min(22, maxD), a, rg + 20) : stepFrom(pos, Math.min(34, maxD * 0.5), Math.min(110, maxD), a, rg);
+        // The very first note is right where the fish was hooked: that is where the
+        // player is already looking, so the fight can start almost at once.
+        if (ph === 0 && n === 1) pos = start;
+        else pos = shake ? stepFrom(pos, 9, Math.min(22, maxD), a, rg + 20) : stepFrom(pos, Math.min(34, maxD * 0.5), Math.min(110, maxD), a, rg);
         notes.push({ kind: 'tap', beat, x: pos.x, y: pos.y, n });
         lastBeat = beat;
         continue;
@@ -135,10 +139,12 @@ export function generatePattern(inp: PatternInput): Note[] {
 /** A curved run starting at `head`, no longer than maxLen, staying inside. */
 function makeRun(r: () => number, head: P, maxLen: number, ok: (p: P) => boolean, anchor: P, range: number): P[] {
   for (let tries = 0; tries < 80; tries++) {
-    const len = maxLen * (0.55 + r() * 0.4);
+    // If long runs keep leaving the fish's range, try shorter ones. A run never ends
+    // outside the range: that is what keeps the net reachable at the end of the fight.
+    const len = maxLen * (tries < 50 ? 0.55 + r() * 0.4 : 0.2 + r() * 0.3);
     const a = r() * Math.PI * 2;
     const end = { x: head.x + Math.cos(a) * len, y: head.y + Math.sin(a) * len * 0.8 };
-    if (tries < 50 && dist(end, anchor) > range) continue;
+    if (dist(end, anchor) > range) continue;
     const bend = (r() - 0.5) * len * 0.7;
     const mid = { x: (head.x + end.x) / 2 - Math.sin(a) * bend, y: (head.y + end.y) / 2 + Math.cos(a) * bend * 0.8 };
     const pts: P[] = [];

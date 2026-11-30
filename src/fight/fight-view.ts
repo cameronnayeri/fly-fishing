@@ -2,12 +2,13 @@
 
 import { TUNING } from '../tuning';
 import { COLORS } from '../core/colors';
-import { circle, disc, panel, polyline, rect, text, textC, type Ctx } from '../core/draw';
-import type { P } from '../core/geom';
+import { circle, disc, panel, rect, text, textC, type Ctx } from '../core/draw';
+import { along, pathLength, type P } from '../core/geom';
 import { W } from '../core/screen';
+import { textWidth } from '../core/font';
 import type { Size } from '../data/fish';
 import type { Fight } from './fight';
-import { noteStart } from './patterns';
+import { noteStart, type Note } from './patterns';
 
 export const FISH_LEN: Record<Size, number> = { small: 11, medium: 15, large: 21 };
 export const FISH_GIRTH: Record<Size, number> = { small: 2, medium: 3, large: 4 };
@@ -109,9 +110,77 @@ function dotted(c: Ctx, a: P, b: P, color: string): void {
 export interface FightLook {
   size: Size;
   held: boolean; // a hit key is down
+  following: boolean; // a hit key is down and the cursor is on the fish
   heading: number;
   pull: P; // px: the fish is yanked this way for an instant after a hit (or away after a miss)
   hitAge: number; // seconds since the last hit
+}
+
+const TRACK = 6; // px: half the width of a hold track
+const TRACK_FILL = '#2c2440';
+const TRACK_DONE = '#8a6fd0'; // the part ridden, while you are on it
+const TRACK_LOST = '#4d2a2e'; // the same part while you are off it
+
+/** A small filled tag with dark lettering, centered on cx. */
+function tag(c: Ctx, s: string, cx: number, y: number, fill: string): void {
+  const w = textWidth(s) + 6;
+  rect(c, Math.round(cx - w / 2), y - 2, w, 11, fill);
+  textC(c, s, cx + 1, y, '#1b1d22');
+}
+
+/**
+ * A hold note. It is drawn as a thick track, so it can never be mistaken for a tap:
+ * press on the head, keep the button down and ride the fish to the far end. The pips
+ * are the half beats where the hold is checked. The part already ridden fills in.
+ */
+function drawRun(c: Ctx, n: Extract<Note, { kind: 'run' }>, b: number, started: boolean, ring: number, fish: P, following: boolean): void {
+  const F = TUNING.fight;
+  const active = b >= n.beat;
+  const done = active ? Math.min(1, (b - n.beat) / (n.end - n.beat)) : 0;
+  const steps = Math.max(2, Math.ceil(pathLength(n.path) / 2));
+  const edge = active && !following ? COLORS.miss : COLORS.run;
+  // The track: an outline pass, then the inside, then the part already ridden.
+  for (let i = 0; i <= steps; i++) {
+    const p = along(n.path, i / steps);
+    disc(c, p.x, p.y, TRACK + 1, edge);
+  }
+  for (let i = 0; i <= steps; i++) {
+    const p = along(n.path, i / steps);
+    disc(c, p.x, p.y, TRACK - 1, i / steps < done ? (following ? TRACK_DONE : TRACK_LOST) : TRACK_FILL);
+  }
+  // Half-beat pips still to come.
+  const ticks = Math.round((n.end - n.beat) / 0.5);
+  for (let j = 1; j < ticks; j++) {
+    if (j / ticks <= done) continue;
+    const p = along(n.path, j / ticks);
+    rect(c, Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2, COLORS.text);
+  }
+  // The far end: where you may let go.
+  const endP = n.path[n.path.length - 1];
+  disc(c, endP.x, endP.y, TRACK + 1, COLORS.text);
+  disc(c, endP.x, endP.y, TRACK - 1, TRACK_FILL);
+  rect(c, Math.round(endP.x) - 1, Math.round(endP.y) - 1, 3, 3, COLORS.text);
+  // The head, until it has been pressed (or missed).
+  const h = n.path[0];
+  if (!started) {
+    disc(c, h.x, h.y, F.noteRadius, COLORS.text);
+    disc(c, h.x, h.y, F.noteRadius - 2, COLORS.run);
+    if (ring > 0) {
+      circle(c, h.x, h.y, ring, COLORS.run);
+      circle(c, h.x, h.y, ring + 1, COLORS.run);
+    }
+  }
+  if (!active) {
+    tag(c, 'HOLD', h.x, Math.max(22, Math.round(h.y) - F.noteRadius - 13), COLORS.run);
+    return;
+  }
+  // Riding it: the ring around the fish is the thing to stay inside. It goes red and
+  // shouts the moment the button is up or the cursor has fallen off.
+  circle(c, fish.x, fish.y, F.followRadius, edge);
+  circle(c, fish.x, fish.y, F.followRadius + 1, edge);
+  const y = Math.max(22, Math.round(fish.y) - F.followRadius - 14);
+  if (following) tag(c, 'HOLD', fish.x, y, COLORS.run);
+  else if (Math.floor(b * 4) % 2 === 0) tag(c, 'HOLD!', fish.x, y, COLORS.miss);
 }
 
 /** Notes, the fish and the meters. `t` is the audio time. */
@@ -132,17 +201,7 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
     const ring = F.noteRadius + 24 * k;
     if (n.kind === 'run') {
       if (b > n.end) continue;
-      polyline(c, n.path, COLORS.run);
-      const endP = n.path[n.path.length - 1];
-      circle(c, endP.x, endP.y, 3, COLORS.run);
-      if (!s.judged) {
-        const h = n.path[0];
-        disc(c, h.x, h.y, F.noteRadius - 3, COLORS.run);
-        circle(c, h.x, h.y, F.noteRadius, COLORS.text);
-        textC(c, 'HOLD', h.x, h.y - F.noteRadius - 9, COLORS.run);
-        if (until > 0) circle(c, h.x, h.y, ring, COLORS.run);
-      }
-      if (b >= n.beat) circle(c, fish.x, fish.y, F.followRadius, look.held ? COLORS.run : COLORS.miss);
+      drawRun(c, n, b, s.judged, until > 0 ? ring : 0, fish, look.following);
       continue;
     }
     if (s.judged) continue;
@@ -182,9 +241,6 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
   const shown = lift > 0 ? 1 : 0.15 + 0.85 * caught;
   const body = look.hitAge < 0.07 ? '#f4efe0' : mix('#234a5e', COLORS.fishBody, shown);
   drawFish(c, at, look.heading, look.size, body, t * 22, 1.05 + 0.3 * shown, shown > 0.4 ? mix('#234a5e', '#6e7a52', shown) : undefined);
-
-  // Count-in before the first note.
-  if (b < 0 && b > -F.startDelayBeats) textC(c, String(Math.ceil(-b)), fish.x, fish.y - 22, COLORS.accent);
 
   // Hook hold.
   const bw = 150;

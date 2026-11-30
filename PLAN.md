@@ -174,6 +174,36 @@ pass tying design entirely and adds to the river and fight. SPEC.md is still une
       Done when: the caught meter reaches 1 only on a clean fight (covered by the fight
       tests), and the fight bots still pass.
 
+**GATE 1 (third pass, 2026-11-30).** Cameron played it. Notes: it is not clear when a
+note has to be held; the fight should start sooner, on a parameter he can tune; the
+hookset should not be off the beat; he likes the fly landing a part of a beat after the
+cast; more should move to the tempo, like the fish and the current.
+
+### 1G. Fourth pass (from Cameron's third set of Gate 1 notes)
+
+The design for this pass is in PROGRESS.md ("Fourth pass design"). SPEC.md is still unedited.
+
+- [x] 4.1 Hold notes that cannot be mistaken for taps. A thick track with pips on the
+      half beats, an end cap, a HOLD tag, a fill behind the fish, a tone while it is
+      held, and a red ring with a flashing HOLD! the moment it is not.
+      Done when: a hold reads as a hold in a still frame before it starts, while it is
+      held, and while it is dropped (checked in screenshots); the fight bots still pass.
+- [x] 4.2 The fight starts sooner, on one number. `fight.startDelayBeats` is the beats
+      from the hookset to the first note. The first note is where the fish was hooked.
+      Done when: unit test for the first note; the loop bot still lands a fish.
+- [x] 4.3 The hookset is on the beat and belongs to the rod hand. `take.beatsAfter` is a
+      whole number of beats; a click (or Z, X) sets the hook; SPACE no longer does,
+      unless `take.stripSets` is turned on.
+      Done when: the loop bot hooks and lands a fish with the rod hand (browser test).
+- [x] 4.4 The fly lands on the "and". `cast.shootBeats` (0.5) is how long after the last
+      stroke it touches down, on the music's clock instead of a fixed time.
+      Done when: the cast bots still land on target (browser test).
+- [x] 4.5 The river moves to the tempo. The current, the fly's drift and the foam surge
+      on each beat and ease between; fish kick on the beat and beat their tails in
+      time; the angler nods. `water.pulse` sets how strong it is (0 = steady).
+      Done when: unit tests show the pulse averages to 1 over a beat (things drift
+      exactly as far as before) and a holding fish kicks but stays home.
+
 **GATE 1 again. Stop.** Cameron plays for 15 minutes. The question: does he want another
 fish? His notes decide whether Step 1 gets another pass or Step 2 starts.
 

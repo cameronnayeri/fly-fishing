@@ -1,75 +1,105 @@
 # Progress log
 
-## For Cameron (GATE 1 again: the third pass is ready to play)
+## For Cameron (GATE 1 again: the fourth pass is ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls for the screen you are on,
 **ESC** goes back to the menu, **M** mutes. Calibrate timing from the menu first.
 
-**What changed since the build you played**
-- *Tying is a sandbox and a simulation.* No steps. Drag things onto the hook, hold any
-  loose end and circle to wind it, snip with the scissors, turn the vise, look around.
-  The one rule is physical: thread is what holds things on.
-- *Casting* is rod hand (click) and line hand (SPACE). It is quicker to get line out,
-  the loop is a real unrolling loop, and clicking during the retrieve goes straight
-  into the next back cast.
-- *The fight* shows that hits are winning the fish: each one tugs it toward you, and a
-  portrait of the fish fills in as you go.
+**What changed since the build you played** (all river and fight; tying is untouched)
+- *Hold notes* are now a thick purple track with a HOLD tag. Press on the round start,
+  keep the button down, and ride the fish to the far end. The track fills in behind
+  you and a tone sounds while you are doing it right. Let go or fall off and the ring
+  goes red and flashes HOLD!.
+- *The fight starts sooner.* The first note comes 2 beats after the hookset, right where
+  the fish took the fly. It is one number: `fight.startDelayBeats` in `src/tuning.ts`.
+- *The hookset is on the beat.* The ring closes 2 beats after the strip that got the
+  take, and you set the hook with a CLICK (the rod hand). SPACE no longer sets it.
+- *The fly lands on the "and"* of the last stroke, timed off the music now instead of a
+  fixed delay, so it stays an eighth note behind the cast at any tempo.
+- *The river moves to the tempo.* The current runs in spurts on the beat, the fly
+  drifts with it, the foam under the falls comes down in gouts, fish kick on the beat
+  and beat their tails in time, and the angler nods along.
 
-**The bench, in one minute**
-- Drag the **bobbin** onto the hook. That starts your thread there.
-- **Hold the bobbin and circle the hook** to wrap. Wraps land where you are circling,
-  so circle farther along the hook to move them. Inside the green ring is good tension.
-  Let go and the bobbin hangs.
-- **Drag a material** onto the hook. It is only resting there until you wrap thread
-  over it (a blinking bracket shows where). Then it says TIED IN.
-- Chenille, hackle and wire can be **wound**: hold their loose end and circle. Let it
-  hang, wrap thread over the end to tie it off, then snip the extra. Snip before tying
-  off and it unravels.
-- **Scissors**: click them (or press X), then click whatever you want to cut.
-- **Wheel or Q / E** turns the vise. **Right-drag** looks around. **F** flips a
-  marabou you are carrying. **R** starts over. Pick a **color** on the left first.
-- **FINISH** when you like it. Anything not tied on falls off.
-
-**What to try, in order (about 15 minutes)**
-1. Tie a Woolly Bugger with the RECIPE card open.
-2. Tie something that is not a Woolly Bugger. Two tails. No body. All hackle. See what
-   the bench calls it and how the three bars change.
-3. Break the rule on purpose: lay marabou on and hit FINISH without thread over it.
-   Wind chenille and snip it before tying it off.
-4. Take a fly to the river. Click on the beat to cast, and try SPACE between clicks.
-   After a retrieve, click on the beat to go straight into the next cast.
-5. Hook the big shadow under the falls and watch the portrait in the top right.
+**What to try, in order (about 10 minutes)**
+1. "Test: fight only" from the menu, a few times. Is it obvious which notes are holds
+   before they start? Does the red HOLD! tell you why you are losing it?
+2. Fish the river. Strip with SPACE on the beat until a fish takes, then CLICK when the
+   ring closes. Does the hookset sit on the beat now? Is the gap before the first
+   fight note right?
+3. Stand and watch the water for a few bars. Too much pulse, too little, or right?
+4. Cast a few times and listen for the plop on the "and".
 
 **The question for this gate:** after 15 minutes, do you want another fish?
 
-**Feel knobs that matter most** (all in `src/tuning.ts`, each with a one-line note)
-- `tying.ringMin` / `ringMax` / `ringSnap` (0.5 / 0.9 / 1.35): the tension ring.
-- `tying.hang`, `tying.swing`, `tying.damp`: how the bobbin hangs and swings.
-- `tying.follow`: how fast the ring settles on where you are circling.
-- In `src/tying/model.ts`: `STRANDS` (how thick each material is, so how many wraps a
-  body takes) and `BIND_TURNS` (1.5: turns of thread that tie something on).
-- `cast.gainPerfect` / `gainGood` (56 / 40 px) and `haulPerfect` / `haulGood` (26 / 16).
-- `cast.loopTime` (0.86): how much of a beat the loop takes to unroll.
+**Feel knobs for this pass** (all in `src/tuning.ts`, each with a one-line note)
+- `fight.startDelayBeats` (2): beats from hookset to first note. 1 is almost instant,
+  4 is a full bar. Halves work too (1.5).
+- `take.beatsAfter` (2): beats from the strip that got the take to the hookset. Keep it
+  a whole number to stay on the beat. 1 is a snap reaction, 3 or 4 is a long wind-up.
+- `take.stripSets` (false): set true if you want SPACE to set the hook as well.
+- `cast.shootBeats` (0.5): when the fly lands after the last stroke. 0.25 is a
+  sixteenth, 0.5 an eighth, 1 the next beat.
+- `water.pulse` (0.8): how much the current moves in spurts. 0 is steady flow.
+  `water.pulseDecay` (0.18): how quickly each spurt dies away, in beats.
+- `fishAI.kick` (3 px) and `fishAI.kickDecay` (0.3): how hard fish kick on the beat.
+
+**Older knobs that still matter**
+- `tying.ringMin` / `ringMax` / `ringSnap`, `tying.hang`, `tying.swing`, `tying.damp`,
+  `tying.follow`; `STRANDS` and `BIND_TURNS` in `src/tying/model.ts`.
+- `cast.gainPerfect` / `gainGood` (56 / 40 px), `haulPerfect` / `haulGood` (26 / 16),
+  `cast.loopTime` (0.86).
 - `music.bpm` (110), `timing.perfect` / `good` (40 / 85 ms).
 - `fight.hold.tapMiss` (16), `fight.hitRadius` (13 px), `fight.approach` (0.85 s).
 
 **Known rough spots**
 - Still flat placeholder shapes and plain colors, on purpose (Step 1).
-- Nobody has played this pass by hand. I drove it with real mouse and keyboard events
-  from a script (turns are counted to within a few hundredths, casts land), but how the
-  wrapping, the cast rhythm and the hit feedback FEEL is yours to judge. I also could
-  not hear any of the sounds.
-- Moving wraps along the hook: the bench reads where you are circling from the top and
-  bottom of each circle. A very abrupt jump along the hook takes about half a circle
-  to catch up.
-- A plume can only lie along the hook, pointing back or forward (F flips it). It
-  cannot be tied in at an angle yet.
-- No undo. R starts the whole fly over.
-- Thread only snaps if you pull it straight away from the hook, well outside the ring.
-- Flies tied in the earlier builds still fish, but show as a default bugger in the box.
-- One species. The fish portrait mostly reveals size and color until there are more.
+- Nobody has played this pass by hand. Bots played it and I looked at still frames of
+  the holds, the hookset and the water. Whether the pulse of the current FEELS good
+  in motion, and whether the hold tone is pleasant, is yours to judge. I could not
+  hear any of the sounds.
+- The current's pulse also moves the fly, so a swinging fly now steps downstream on
+  each beat. It travels the same distance as before. If that makes the fly harder to
+  read, `water.pulse` turns it down for everything at once.
+- If you are still stripping with SPACE when the ring closes, the game says CLICK! and
+  the fish is lost with "You kept stripping". That is the cost of moving the hookset
+  to the rod hand; `take.stripSets` undoes it.
+- The fish in the fight does not move to the pulse (it already moves to the notes).
+- Tying rough spots from the third pass still stand (no undo, plumes only lie along
+  the hook, abrupt jumps along the hook take half a circle to catch up).
 - SPEC.md does not describe this pass (see QUESTIONS.md, item 1).
+
+## Fourth pass design (adds to the river and the fight; tying is unchanged)
+
+### Fight
+- A hold is a track, not a line: a thick dark band with a purple edge, white pips on
+  the half beats (where the hold is checked), a white-ringed end cap, and a HOLD tag
+  over its round start. A tap is a white disc with a number. They never share a shape.
+- While a hold is running, a double ring around the fish is the thing to stay inside.
+  Held and on the fish: purple ring, the ridden part of the track fills in, a steady
+  tone sounds. Button up or off the fish: everything goes red, the tone cuts, HOLD!
+  flashes on the half beat.
+- The first few fights show a one-line prompt whenever a hold is coming.
+- The first note of every fight is at the spot where the fish was hooked, and comes
+  `fight.startDelayBeats` after the hookset beat. The count-in number is gone.
+- Fixed while testing this: about 1 fight in 9,000 could end with the net out of reach
+  (a long run in the second to last bar could leave the fish's range). Runs now stay
+  in range, and a far fish is hauled toward the net in the last bar. Checked on
+  48,000 generated fights.
+
+### River
+- The take: the strike lands a whole number of beats after the strip that drew it, so
+  the hookset is on the beat. Only the rod hand sets the hook.
+- The delivery: the fly lands `cast.shootBeats` after the last stroke, on the audio
+  clock.
+- The pulse: one curve (`beatPulse` in `src/river/flow.ts`) peaks on each beat and
+  eases off, and averages exactly 1 over a beat. The current streaks, the fly's drift
+  and the foam all use it. Streaks stretch and brighten on the surge.
+- Fish: a holding fish kicks upstream a few pixels on its beat and glides back (each
+  fish is offset so they do not all move as one; the big ones kick every other beat).
+  A following fish closes in bursts on the beat. Tails sweep once per beat, twice when
+  excited.
+- The angler nods one pixel on each beat.
 
 ## Third pass design (replaces the second pass tying design; adds to river and fight)
 
@@ -202,3 +232,11 @@ Nothing.
     the middle of the player's circles at those two moments. Checked with real mouse
     events: 5 circles count as 5.04 turns, and a spiral ends where it was aimed.
   - The frame loop now survives an exception in one frame (it logs and carries on).
+- 2026-11-30 Cameron's third set of Gate 1 notes: holds are unclear; start the fight
+  sooner, on a parameter; hookset should be on the beat; he likes the fly landing a
+  part of a beat after the cast; tie more to the tempo (fish, the current).
+- 2026-11-30 Fourth pass (PLAN 4.1-4.5). Hold tracks and hold tone, `fight.startDelayBeats`
+  measured from the hookset beat, on-beat rod-hand hookset, `cast.shootBeats`, the
+  beat pulse for water, fly drift, foam, fish and angler. Generator fix: runs stay in
+  the fish's range so the net is always reachable.
+  `npm run verify` green: typecheck, 69 unit tests, single-file build, 5 browser tests.

@@ -56,12 +56,18 @@ function moveToward(f: RiverFish, to: P, speed: number, dt: number): number {
 /**
  * Advances one fish. `fly` is the fly's position if one is in the water. `sight` scales
  * how far away the fish notices it (a fly with more movement is seen from farther).
+ * `beat` is the music's beat position: fish move in time with it.
  */
-export function stepFish(f: RiverFish, t: number, dt: number, fly: P | null, sight = 1): void {
+export function stepFish(f: RiverFish, t: number, dt: number, fly: P | null, sight = 1, beat?: number): void {
+  // On the beat: a fish kicks, then glides. Big fish kick every other beat.
+  const period = f.size === 'large' ? 2 : 1;
+  const sinceKick = beat === undefined ? 99 : ((((beat + f.spot) / period) % 1) + 1) % 1 * period;
+  const kick = Math.exp(-sinceKick / A.kickDecay); // 1 right on its beat, fading
   switch (f.state) {
     case 'hold': {
-      const goal = { x: f.home.x + Math.sin(t * 1.3 + f.phase) * 2, y: f.home.y + Math.cos(t * 0.9 + f.phase) * 1.2 };
-      moveToward(f, goal, 12, dt);
+      const h = upstream(f.home);
+      const goal = { x: f.home.x + Math.sin(t * 1.3 + f.phase) * 2 + Math.cos(h) * A.kick * kick, y: f.home.y + Math.cos(t * 0.9 + f.phase) * 1.2 + Math.sin(h) * A.kick * kick };
+      moveToward(f, goal, 12 + 70 * kick, dt);
       f.heading = turnToward(f.heading, upstream(f.pos), 3 * dt);
       f.interest = 0;
       if (fly && t >= f.waryUntil && dist(fly, f.pos) <= A.vision[f.size] * sight) {
@@ -78,7 +84,7 @@ export function stepFish(f: RiverFish, t: number, dt: number, fly: P | null, sig
       const d = dist(f.pos, fly) || 1;
       const gap = A.followFar + (A.followNear - A.followFar) * Math.min(1, f.interest);
       const want = { x: fly.x + ((f.pos.x - fly.x) * gap) / d, y: fly.y + ((f.pos.y - fly.y) * gap) / d };
-      moveToward(f, want, A.followSpeed, dt);
+      moveToward(f, want, A.followSpeed * (beat === undefined ? 1 : 0.35 + 1.6 * kick), dt);
       f.heading = turnToward(f.heading, Math.atan2(fly.y - f.pos.y, fly.x - f.pos.x), 8 * dt);
       f.interest = Math.max(0, f.interest - A.decay * dt);
       if (dist(fly, f.home) > A.leash) {

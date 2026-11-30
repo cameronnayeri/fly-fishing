@@ -2,6 +2,7 @@
 // Velocity at a point blends the direction of the nearest stretch of each flow path,
 // weighted by closeness, so the drift curves smoothly between paths.
 
+import { TUNING } from '../tuning';
 import { FLOWS, WATER, type FlowPath } from '../data/river';
 import { closestOnSeg, dist, pointInPoly, type P } from '../core/geom';
 
@@ -29,6 +30,19 @@ export function flowAt(p: P, flows: FlowPath[] = FLOWS): P {
   }
   const k = 1 / (wsum || 1);
   return { x: vx * k, y: vy * k };
+}
+
+/**
+ * The current moves in spurts on the beat. Given how far through the beat we are (0..1),
+ * returns how fast the water is moving right now as a multiple of its usual speed. It
+ * averages out to 1 over a whole beat, so things still drift the same distance.
+ */
+export function beatPulse(phase: number, strength: number = TUNING.water.pulse): number {
+  const tau = TUNING.water.pulseDecay;
+  const floor = TUNING.water.pulseFloor;
+  const mean = tau * (1 - Math.exp(-1 / tau)); // average of the decaying part over one beat
+  const p = ((phase % 1) + 1) % 1;
+  return 1 - strength + strength * (floor + ((1 - floor) / mean) * Math.exp(-p / tau));
 }
 
 /** Moves a drifting fly forward by dt seconds. */

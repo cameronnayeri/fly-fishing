@@ -4,8 +4,8 @@ Open questions, each with the reading I picked so the build could keep going.
 
 1. **SPEC.md is out of date for sections 3 to 6.** Three passes of your notes have
    changed tying, the river and the fight. The standing rule is that sessions never
-   edit SPEC.md, so the current design is in PROGRESS.md ("Third pass design" and
-   "Second pass design"). Say the word and the next session folds it into SPEC.md.
+   edit SPEC.md, so the current design is in PROGRESS.md ("Fourth pass design", "Third
+   pass design" and "Second pass design"). Say the word and the next session folds it into SPEC.md.
 2. **You asked for recipes first, then a sandbox; the sandbox is now the whole bench.**
    There are no steps and nothing to pass. A RECIPE button shows one way to tie a
    Woolly Bugger, as a card you can ignore. Should recipes come back later as things
@@ -20,14 +20,26 @@ Open questions, each with the reading I picked so the build could keep going.
    from farther. Profile (how much body) makes each good strip count for more with
    medium and large fish. Build (tied in, tied off, trimmed, finishing wraps) widens
    the timing windows. Is that the right trio?
-6. **Rod hand and line hand.** Click casts; SPACE hauls, strips and strip-sets. Click
-   during the retrieve picks up straight into the next back cast. Clicking used to
-   strip, so this will feel different for a minute.
+6. **Rod hand and line hand.** Click casts and sets the hook; SPACE hauls and strips.
+   Click during the retrieve picks up straight into the next back cast. As of the
+   fourth pass SPACE no longer sets the hook, because the hookset moved onto the beat
+   and a strip on that same beat would set it by accident. If you would rather keep
+   the strip-set, `take.stripSets` in `src/tuning.ts` turns it back on.
 7. **Hauls are optional.** SPACE halfway between two clicks adds line, so long casts
    take fewer strokes. If it reads as a chore instead of a groove, it comes out cleanly.
 8. **The fish meter** is a portrait that fills in from the tail. With one species it
    mostly reveals size and color. It should land harder once there are several species
    and you do not know what took the fly.
-9. **The hookset still comes between beats** (`take.beatsAfter` in `src/tuning.ts`).
+9. **The hookset is on the beat now**, two beats after the strip that drew the take
+   (`take.beatsAfter` in `src/tuning.ts`). Two beats gives time to see the ring and
+   switch hands. One beat is snappier but may be too quick to react to. Your call
+   after playing it.
 10. **Big text** breaks the "one pixel size" rule that starts in Step 2. Step 2 needs a
     display font.
+11. **How much should move to the tempo?** The current, the fly's drift, the foam, the
+    fish and the angler all pulse on the beat now (`water.pulse`, `fishAI.kick`). Not
+    yet on the beat: the trees, the waterfall sheet itself, the fish during a fight.
+    Tell me whether to go further or pull it back after you have watched it.
+12. **The fly drifts in spurts too.** It follows the pulsing current. If that hurts
+    reading the swing, the fly can keep a steady drift while the water around it pulses.
+

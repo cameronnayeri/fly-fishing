@@ -21,6 +21,16 @@ function randomStart(seed: number) {
 }
 
 describe('fight pattern generator', () => {
+  it('the first note is right where the fish was hooked, so the fight can start at once', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const start = SPOTS[seed % SPOTS.length];
+      const notes = generatePattern({ species: 'brook', size: sizes[seed % 3], bpm: 110, seed, start });
+      expect(notes[0].kind).toBe('tap');
+      expect(notes[0].beat).toBe(0);
+      expect(dist(noteStart(notes[0]), start)).toBeLessThan(0.01);
+    }
+  });
+
   for (const bpm of [110, 140]) {
     it(`500 seeds at ${bpm} bpm: inside the water, reachable, right length, ends at the net`, () => {
       const spb = 60 / bpm;

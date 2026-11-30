@@ -41,7 +41,7 @@ export const TUNING = {
     landSpookPerfect: 10, // px: a perfect landing only spooks a fish it lands right on top of
     landSpookGood: 24, // px: a good landing spooks fish this close
     collapseSpook: 80, // px: a collapsed cast spooks fish this close
-    shootTime: 0.3, // seconds the line takes to shoot out and land
+    shootBeats: 0.5, // the fly lands this many beats after the final stroke (0.5 = on the "and", an eighth note later)
     loopTime: 0.86, // fraction of a beat the loop takes to unroll (under 1 = it snaps straight just before the beat)
   },
 
@@ -66,10 +66,19 @@ export const TUNING = {
     spookTime: 10, // seconds a spooked fish refuses everything
     missCooldown: 9, // seconds a fish sulks after a missed hookset
     respawn: 8, // seconds before an empty spot gets a new fish
+    kick: 3, // px a holding fish surges forward on its beat
+    kickDecay: 0.3, // how quickly that surge dies away, in beats
   },
 
   take: {
-    beatsAfter: 1.5, // the strike lands this many beats after the strip that triggered it (x.5 = off the beat)
+    beatsAfter: 2, // the strike lands this many beats after the strip that triggered it (whole numbers = on the beat)
+    stripSets: false, // false: only the rod hand (click, Z, X) sets the hook. true: SPACE sets it too
+  },
+
+  water: {
+    pulse: 0.8, // how strongly the current moves in spurts on the beat (0 = steady flow, 1 = all spurt)
+    pulseDecay: 0.18, // how quickly each spurt dies away, as a fraction of a beat
+    pulseFloor: 0.25, // how much the water still moves between spurts
   },
 
   fight: {
@@ -78,7 +87,7 @@ export const TUNING = {
     followRadius: 17, // px: how close the cursor must stay to the fish during a run
     noteRadius: 10, // px: drawn size of a note
     maxSpeed: 250, // px per second the generator assumes a player can move the mouse
-    startDelayBeats: 4, // beats of count-in before the first note
+    startDelayBeats: 2, // beats between setting the hook and the first note. 1 is almost instant, 4 is a full bar of breathing room
     waterMargin: 12, // px: notes stay this far inside the water edge
     anchorStart: 100, // px: how far the fish ranges at the start of the fight
     anchorEnd: 55, // px: how far it ranges near the net
