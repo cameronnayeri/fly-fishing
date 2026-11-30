@@ -31,6 +31,8 @@ export interface PatternInput {
   water?: P[];
   net?: P;
   pickup?: number; // whole beats from the first note to the music's next bar line (0 to 3)
+  cfg?: { beats: number; jumps: number; phrases: Record<string, number> }; // overrides the species and size lookup
+  avoid?: { x: number; y: number; r: number }; // keep notes out of this circle (the boat), except the net
 }
 
 /** Where a note starts and ends, for chaining moves. */
@@ -44,7 +46,7 @@ export function seedFor(species: string, size: Size, extra = 0): number {
 
 export function generatePattern(inp: PatternInput): Note[] {
   const F = TUNING.fight;
-  const cfg = FISH[inp.species].sizes[inp.size];
+  const cfg = inp.cfg ?? FISH[inp.species].sizes[inp.size];
   const water = inp.water ?? WATER;
   const net = inp.net ?? NET;
   const spb = 60 / inp.bpm;
@@ -52,7 +54,8 @@ export function generatePattern(inp: PatternInput): Note[] {
   // Leave headroom so the player is never asked for their absolute top speed.
   const reach = (beats: number) => F.maxSpeed * beats * spb * 0.85;
   // The bottom strip of the screen is kept clear for the beat dots.
-  const ok = (p: P) => insideWith(p, water, F.waterMargin, 480, 264);
+  const av = inp.avoid;
+  const ok = (p: P) => insideWith(p, water, F.waterMargin, 480, 264) && (!av || Math.hypot(p.x - av.x, p.y - av.y) >= av.r);
 
   const phraseCount = Math.floor(cfg.beats / 4);
   const pickup = Math.max(0, Math.min(3, Math.round(inp.pickup ?? 0)));
@@ -118,7 +121,7 @@ export function generatePattern(inp: PatternInput): Note[] {
         const shake = ev.move === 'shake' && !(last && dist(pos, net) > 60);
         // In the last phrase the fish is dragged close to the net.
         const a = last ? net : anchor;
-        const rg = last ? 40 : range;
+        const rg = last ? 40 + (av ? av.r : 0) : range;
         // The very first note is right where the fish was hooked: that is where the
         // player is already looking, so the fight can start almost at once.
         if (notes.length === 0) pos = start;

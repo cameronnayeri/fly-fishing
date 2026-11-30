@@ -15,6 +15,8 @@ import { RiverScene } from './river/river-scene';
 import { TyingScene } from './tying/tying-scene';
 import { FlyBoxScene } from './scenes/flybox';
 import { LogScene } from './scenes/log';
+import { LakeScene } from './lake/lake-scene';
+import { PondLogScene } from './scenes/pondlog';
 
 const screen = createScreen(document.getElementById('game')!);
 input.attach(screen);
@@ -31,6 +33,11 @@ scenes.add(river);
 // ?scene=cast and ?scene=fight both open the river; fight skips straight to a hooked fish.
 scenes.add(river.alias('cast'));
 scenes.add(river.alias('fight'));
+// Pond Monsters. ?scene=pond is the lake; ?scene=pondfight drops straight into a fight.
+const lake = new LakeScene();
+scenes.add(lake);
+scenes.add(lake.alias('pondfight'));
+scenes.add(new PondLogScene());
 
 let showControls = false;
 
@@ -47,6 +54,7 @@ scenes.goto(params.scene ?? 'menu', params);
   now,
   audioRunning,
   river,
+  lake,
   get scene() {
     return scenes.current?.name;
   },

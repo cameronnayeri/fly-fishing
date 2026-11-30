@@ -114,6 +114,7 @@ export interface FightLook {
   heading: number;
   pull: P; // px: the fish is yanked this way for an instant after a hit (or away after a miss)
   hitAge: number; // seconds since the last hit
+  flat?: boolean; // false: the fish and its portrait are drawn elsewhere (in 3D); only notes and meters here
 }
 
 const TRACK = 6; // px: half the width of a hold track
@@ -256,6 +257,7 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
 
   // The fish. It starts as a dark shape down in the water and comes up into full color
   // as you win it. During a jump it leaves its shadow behind and hangs in the air.
+  const flat = look.flat !== false;
   let lift = 0;
   for (const n of f.notes) {
     if (n.kind !== 'jump') continue;
@@ -263,10 +265,10 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
     if (d >= 0 && d < 1) lift = Math.round(Math.sin(d * Math.PI) * 18);
   }
   const at = { x: fish.x + look.pull.x, y: fish.y + look.pull.y - lift };
-  if (lift > 0) disc(c, fish.x, fish.y, FISH_GIRTH[look.size], '#22465a');
+  if (flat && lift > 0) disc(c, fish.x, fish.y, FISH_GIRTH[look.size], '#22465a');
   const shown = lift > 0 ? 1 : 0.15 + 0.85 * caught;
   const body = look.hitAge < 0.07 ? '#f4efe0' : mix('#234a5e', COLORS.fishBody, shown);
-  drawFish(c, at, look.heading, look.size, body, t * 22, 1.05 + 0.3 * shown, shown > 0.4 ? mix('#234a5e', '#6e7a52', shown) : undefined);
+  if (flat) drawFish(c, at, look.heading, look.size, body, t * 22, 1.05 + 0.3 * shown, shown > 0.4 ? mix('#234a5e', '#6e7a52', shown) : undefined);
 
   // Hook hold.
   const bw = 150;
@@ -282,6 +284,7 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
     text(c, `x${f.combo}`, x0 + bw + 8, 7 + pop, f.combo >= 10 ? COLORS.perfect : COLORS.accent);
   }
 
+  if (!flat) return;
   // The catch: a portrait that fills in from the tail as you win the fish.
   const pw = 64;
   const px = W - pw - 5;

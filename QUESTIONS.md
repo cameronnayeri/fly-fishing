@@ -2,51 +2,29 @@
 
 Open questions, each with the reading I picked so the build could keep going.
 
-1. **SPEC.md is out of date for sections 3 to 6.** Three passes of your notes have
-   changed tying, the river and the fight. The standing rule is that sessions never
-   edit SPEC.md, so the current design is in PROGRESS.md ("Fourth pass design", "Third
-   pass design" and "Second pass design"). Say the word and the next session folds it into SPEC.md.
-2. **You asked for recipes first, then a sandbox; the sandbox is now the whole bench.**
-   There are no steps and nothing to pass. A RECIPE button shows one way to tie a
-   Woolly Bugger, as a card you can ignore. Should recipes come back later as things
-   you learn or unlock, or is the bench always free?
-3. **Four materials, four colors.** Marabou, chenille, hackle, wire; olive, black,
-   brown, white. Thread is always black so it shows. What else belongs on the bench
-   first (dubbing, bead heads, flash, hair, different hooks)?
-4. **A few wraps still stand in for many.** Chenille is modelled as soft and flat, so
-   about 7 wraps cover a body. Thread is thick, so 2 wraps tie something in. That is
-   the one place the sim cheats on purpose, from your "no need to wrap 1000 times".
-5. **What the fly does on the water.** Movement (tail and hackle) lets fish notice it
-   from farther. Profile (how much body) makes each good strip count for more with
-   medium and large fish. Build (tied in, tied off, trimmed, finishing wraps) widens
-   the timing windows. Is that the right trio?
-6. **Rod hand and line hand.** Click casts and sets the hook; SPACE hauls and strips.
-   Click during the retrieve picks up straight into the next back cast. As of the
-   fourth pass SPACE no longer sets the hook, because the hookset moved onto the beat
-   and a strip on that same beat would set it by accident. If you would rather keep
-   the strip-set, `take.stripSets` in `src/tuning.ts` turns it back on.
-7. **Hauls are optional.** SPACE halfway between two clicks adds line, so long casts
-   take fewer strokes. If it reads as a chore instead of a groove, it comes out cleanly.
-8. **The fish meter** is a portrait that fills in from the tail. With one species it
-   mostly reveals size and color. It should land harder once there are several species
-   and you do not know what took the fly.
-9. **The hookset is on the beat now**, two beats after the strip that drew the take
-   (`take.beatsAfter` in `src/tuning.ts`). Two beats gives time to see the ring and
-   switch hands. One beat is snappier but may be too quick to react to. Your call
-   after playing it.
-10. **Big text** breaks the "one pixel size" rule that starts in Step 2. Step 2 needs a
-    display font.
-11. **How much should move to the tempo?** The current, the fly's drift, the foam, the
-    fish and the angler all pulse on the beat now (`water.pulse`, `fishAI.kick`). Not
-    yet on the beat: the trees, the waterfall sheet itself, the fish during a fight.
-    Tell me whether to go further or pull it back after you have watched it.
-12. **The fly drifts in spurts too.** It follows the pulsing current. If that hurts
-    reading the swing, the fly can keep a steady drift while the water around it pulses.
-13. **"Hold and release": I took this to mean the orange LET GO note.** It used to
-    show up after two taps, with nothing held, so there was nothing to let go of. It
-    is now the end of a hold track. If you meant something else, tell me which note.
-14. **"Netting on beat": the net was already on a beat, but on the "four" after a
-    rest.** I read the note as "it should land on the strong beat", lined the fight up
-    with the music's bars and put the net on the "one". If it still feels off, the
-    next thing to check is your calibration offset.
-
+1. **The name.** "Pond Monsters" is on the title screen as a working title. It is a
+   parody name only; nothing in the game copies a Pokemon creature, name or screen.
+   Worth a trademark search before anything public.
+2. **How rare is rare?** Right now each rare creature has a fixed home and is always
+   there (it comes back about ten seconds after you leave). That makes this build easy
+   to test. Real rarity (time of day, weather, a chance per visit) is a later decision.
+3. **The bass is called a "Lunker Bass" and counts as rare** so there is an easy fight
+   near the dock. If a bass should be ordinary, the first fight moves farther out.
+4. **Should small fish ever fight?** You suggested maybe not, so they do not. The
+   three-click yank is `quick.beats`; set it to 1 for an instant catch.
+5. **How far should a fish be able to tow you?** A long fight can cross most of the
+   lake. That felt right for "absurd", but it also moves you away from where you were
+   fishing. `tow.tug` turns it down.
+6. **The creature sits under the notes.** Notes are drawn on a flat layer above the 3D
+   picture. Putting the fish on top of the notes during the fight needs the notes
+   drawn in 3D or the fish drawn flat. Tell me if it bothers you.
+7. **Driving has no goal yet** beyond finding shadows. No fuel, no map, no reason to
+   hurry. Is that enough for now?
+8. **Fly casting from behind.** The stroke leans to the side and the back cast goes up
+   the screen, so it can be seen at all. If it does not read as a whip, the other
+   option is a camera that slides round to the side while you cast.
+9. **Tricks are names and a flip for now.** "Tricks on rocks" is only a different name
+   ("ROCK GRIND") when a jump happens beside a rock. Real stunts (riding the shore,
+   bouncing off the boat) would be their own task.
+10. **Still open from before:** the hookset is two beats after the strip that got the
+    take, and SPACE does not set the hook (`take.beatsAfter`, `take.stripSets`).

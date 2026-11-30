@@ -1,12 +1,14 @@
 // A plain menu that lists the scenes (PLAN 0.3). Graybox: no art.
 
 import { COLORS } from '../core/colors';
-import { cursor, panel, text, textC } from '../core/draw';
+import { cursor, panel, text, textBigC, textC } from '../core/draw';
 import { input } from '../core/input';
 import { save } from '../core/save';
 import { scenes, type Scene } from '../core/scenes';
 import { H, W } from '../core/screen';
 import { sfx } from '../core/audio';
+import { POND_ORDER } from '../data/pond';
+import { pond, tally } from '../lake/pond-save';
 
 interface Item {
   label: string;
@@ -19,13 +21,11 @@ export class MenuScene implements Scene {
   controls = ['Mouse  point and click', 'Up / Down  choose', 'Enter  open'];
   private sel = 0;
   private items: Item[] = [
-    { label: 'Tie a fly', note: () => 'the bench: tie anything you like', go: () => scenes.goto('tying') },
-    { label: 'Fly box', note: () => `${save.flies.length} flies tied`, go: () => scenes.goto('flybox') },
-    { label: 'Go fishing', note: () => 'The river', go: () => scenes.goto('flybox', { then: 'river' }) },
-    { label: 'Catch log', note: () => `${save.catches.length} fish landed`, go: () => scenes.goto('log') },
+    { label: 'Go fishing', note: () => 'take the boat out', go: () => scenes.goto('pond') },
+    { label: 'Monster log', note: () => `${Object.keys(tally(pond.catches)).length} of ${POND_ORDER.length} found`, go: () => scenes.goto('pondlog') },
     { label: 'Calibrate timing', note: () => (save.calibrated ? `offset ${Math.round(save.offset * 1000)} ms` : 'do this first'), go: () => scenes.goto('calibrate') },
-    { label: 'Test: fight only', note: () => 'skip straight to a hooked fish', go: () => scenes.goto('fight', { size: 'large' }) },
-    { label: 'Test: river only', note: () => 'cast and retrieve with a test fly', go: () => scenes.goto('cast') },
+    { label: 'Test: fight a bass', note: () => 'the easy fight, straight away', go: () => scenes.goto('pondfight', { species: 'bass' }) },
+    { label: 'Test: fight a monster', note: () => 'the Bogwump, straight away', go: () => scenes.goto('pondfight', { species: 'bogwump' }) },
   ];
 
   enter(): void {
@@ -55,8 +55,8 @@ export class MenuScene implements Scene {
   draw(c: CanvasRenderingContext2D): void {
     c.fillStyle = COLORS.bg;
     c.fillRect(0, 0, W, H);
-    textC(c, 'FLY GAME', W / 2, 40, COLORS.accent);
-    textC(c, 'working title  -  graybox build', W / 2, 52, COLORS.dim);
+    textBigC(c, 'POND MONSTERS', W / 2, 30, COLORS.accent);
+    textC(c, 'working title  -  solid color test build', W / 2, 56, COLORS.dim);
     this.items.forEach((it, i) => {
       const y = this.rowY(i);
       if (i === this.sel) panel(c, 100, y - 5, 290, 15);

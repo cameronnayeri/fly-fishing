@@ -144,6 +144,13 @@ export const sfx = {
   clatter: () => [0, 0.09, 0.16, 0.21].forEach((d, i) => tone(300 - i * 40, now() + 0.25 + d, 0.03, 0.08 - i * 0.015, 'square')),
   nope: () => tone(180, now(), 0.08, 0.07, 'triangle'),
 
+  // ---- lake ----
+  /** One beat of the outboard motor. Short and low so it sits under the music. */
+  putt: () => {
+    tone(72, now(), 0.05, 0.06, 'triangle');
+    hiss(now(), 0.025, 0.035, 320);
+  },
+
   // ---- river ----
   stroke: (forward: boolean, quality: number) => {
     hiss(now(), 0.16, 0.16 + quality * 0.08, forward ? 1500 : 950, undefined, 2);

@@ -103,6 +103,62 @@ export const TUNING = {
     },
   },
 
+  // ---------------------------------------------------------------- Pond Monsters
+  // One world unit is about one screen pixel in the bird's eye fight view.
+
+  boat: {
+    accel: 170, // units per second per second at full throttle
+    reverse: 80, // same, backing up
+    maxSpeed: 130, // top speed
+    drag: 1.1, // how quickly it coasts to a stop (higher = stops sooner)
+    turn: 1.7, // radians per second it can turn at speed
+    turnAtRest: 0.8, // radians per second it can pivot when barely moving
+    radius: 16, // how big it is for bumping into things
+    castSpeed: 26, // it must be slower than this to cast
+    castDrag: 3.5, // extra drag while you are casting or fishing, so it settles
+    surge: 0.45, // how much the throttle pulses with the beat (0 = steady)
+    bob: 1.6, // units the boat dips on each beat
+  },
+
+  camera: {
+    back: 150, // behind the angler while driving
+    up: 112, // above the water while driving
+    ahead: 150, // how far ahead of the boat it looks while driving
+    fov: 50, // degrees, driving
+    castLean: 0.3, // how far the casting stroke leans out to the side, so the loop can be seen from behind (radians)
+    fightHeight: 392, // above the boat in a fight (392 shows about 480 units across)
+    fightBack: 60, // how far off straight down it sits (0 = true bird's eye)
+    fightFov: 38, // degrees, fight
+    swoopBeats: 1.25, // how long the move from behind to overhead takes
+    follow: 9, // how tightly the fight camera follows the boat (lower = the boat lurches more on screen)
+    pump: 0.045, // how much the picture punches in on each beat of a fight
+    pumpDecay: 0.22, // how quickly each punch relaxes, in beats
+  },
+
+  tow: {
+    tug: 85, // boat speed added toward the fish on every beat of a fight
+    hit: 30, // extra, toward the fish, each time you hit a note (you are winning line, it pulls back)
+    jump: 190, // extra when it jumps
+    miss: 110, // extra when you miss
+    damp: 2.4, // how quickly the boat slows between tugs
+    turn: 5, // how quickly the bow swings round to the fish
+    bounce: 0.5, // how much speed it keeps bouncing off a rock or the shore
+  },
+
+  pond: {
+    vision: { small: 62, medium: 72, large: 84 }, // units: how close the fly must land to be noticed
+    cruise: 8, // units per second a fish idles along between beats
+    cruiseKick: 62, // extra speed right on its beat
+    respawn: 10, // seconds before an empty spot gets a new fish
+    shadowScale: 1.6, // how much bigger than life the shadows are drawn, so they read from the boat
+    showScale: { common: 2.4, rare: 1.7, monster: 2.1 }, // how much bigger than life a hooked creature is drawn
+  },
+
+  quick: {
+    beats: 3, // on-beat clicks to yank an ordinary fish into the boat
+    missesAllowed: 1, // this many misses and it is still yours; one more and it throws the hook
+  },
+
   tying: {
     ringMin: 0.5, // closer to the hook than this and the thread is slack (loose wraps)
     ringMax: 0.9, // outer edge of the good tension band
