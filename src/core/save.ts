@@ -14,6 +14,7 @@ export interface Catch {
   size: 'small' | 'medium' | 'large';
   lengthCm: number;
   accuracy: number; // 0..100, how clean the fight was
+  combo?: number; // longest run of hits
   flyId: string;
   at: number;
 }

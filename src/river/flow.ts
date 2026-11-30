@@ -2,7 +2,6 @@
 // Velocity at a point blends the direction of the nearest stretch of each flow path,
 // weighted by closeness, so the drift curves smoothly between paths.
 
-import { TUNING } from '../tuning';
 import { FLOWS, WATER, type FlowPath } from '../data/river';
 import { closestOnSeg, dist, pointInPoly, type P } from '../core/geom';
 
@@ -28,7 +27,7 @@ export function flowAt(p: P, flows: FlowPath[] = FLOWS): P {
     vy += dir.y * f.speed * w;
     wsum += w;
   }
-  const k = TUNING.drift.speedScale / (wsum || 1);
+  const k = 1 / (wsum || 1);
   return { x: vx * k, y: vy * k };
 }
 

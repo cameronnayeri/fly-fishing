@@ -1,113 +1,118 @@
-// Rhythm casting (PLAN 1.9, SPEC 4). Pure: the scene passes in audio times.
+// Rhythm casting (SPEC 4). Pure: the scene passes in audio times.
 //
-// Press the stroke key on each beat: back, forward, back, forward. Every cleanly timed
-// back+forward pair adds line (the reach ring grows). Deliver on a forward beat to drop
-// the fly. Timing decides how close to the target it lands and whether it lands softly.
+// One button. Tap on a beat to start the back cast, then tap on every beat: back,
+// forward, back, forward. Each clean stroke lets out more line. The cast lays itself
+// down on the first forward stroke that has enough line to reach the target. A stroke
+// off the beat (or a beat with no tap) loses line; two bad strokes in a row and the
+// whole cast falls in a heap.
 
 import { TUNING, type Judgement } from '../tuning';
-import { beatAt, judge, nearestBeat, type Timing } from '../core/clock';
-import { dist, type P } from '../core/geom';
+import { beatTime, judge, nearestBeat, type Timing } from '../core/clock';
 
 export interface StrokeResult {
+  kind: 'offbeat' | 'start' | 'stroke' | 'deliver' | 'collapse';
   judgement: Judgement;
   dir: 'back' | 'forward';
   line: number;
-}
-
-export interface Landing {
-  point: P;
-  target: P;
-  judgement: Judgement;
-  soft: boolean; // false = it slapped the water and spooks nearby fish
-  short: boolean; // the line did not reach the target
+  beat: number;
+  skipped?: boolean; // the beat went by with no tap
 }
 
 const C = TUNING.cast;
 
-export class Caster {
+export class CastPhrase {
   line: number = C.startLine;
-  next: 'back' | 'forward' = 'back';
-  airborne = false; // false casting in progress
-  lastBeat: number | null = null;
-  private backJ: Judgement = 'good';
+  active = false;
+  firstBeat = 0;
+  lastBeat = 0; // the last beat that has been played (or skipped)
+  missesInRow = 0;
+  history: Judgement[] = [];
 
   constructor(public timing: Timing, public offset: number) {}
 
-  stroke(time: number): StrokeResult {
-    const { beat, error } = nearestBeat(this.timing, time, this.offset);
-    const j = judge(error);
-    // A gap of more than one beat breaks the rhythm: start over from a back cast.
-    if (this.lastBeat !== null && beat > this.lastBeat + 1) this.next = 'back';
-    if (j === 'miss') {
-      this.loseLine();
+  dirOf(beat: number): 'back' | 'forward' {
+    return (((beat - this.firstBeat) % 2) + 2) % 2 === 0 ? 'back' : 'forward';
+  }
+
+  /** The stroke the player has to make next. */
+  nextDir(): 'back' | 'forward' {
+    return this.active ? this.dirOf(this.lastBeat + 1) : 'back';
+  }
+
+  /** Audio time the next stroke is due (not counting the player's latency offset). */
+  nextTime(): number | null {
+    return this.active ? beatTime(this.timing, this.lastBeat + 1) : null;
+  }
+
+  /** How many more strokes (at "good" timing) until the cast lays down. */
+  strokesLeft(dist: number): number {
+    const need = Math.max(0, dist - C.slack - this.line);
+    let k = Math.max(1, Math.ceil(need / C.gainGood));
+    const firstOfThose = this.active ? this.lastBeat + 1 : 0;
+    const base = this.active ? this.firstBeat : 0;
+    if ((firstOfThose + k - 1 - base) % 2 === 0) k++; // must end on a forward stroke
+    return k;
+  }
+
+  /** True if the next stroke, played well, will lay the cast down. */
+  willDeliver(dist: number): boolean {
+    return this.active && this.nextDir() === 'forward' && this.line + C.gainGood >= dist - C.slack;
+  }
+
+  reset(line: number = C.startLine): void {
+    this.active = false;
+    this.missesInRow = 0;
+    this.history = [];
+    this.line = Math.max(C.startLine, Math.min(C.maxLine, line));
+  }
+
+  /** A tap at audio time `time`. `dist` is how far the target is from the angler. */
+  press(time: number, dist: number): StrokeResult {
+    if (!this.active) {
+      const { beat, error } = nearestBeat(this.timing, time, this.offset);
+      const j = judge(error);
+      if (j === 'miss') return { kind: 'offbeat', judgement: j, dir: 'back', line: this.line, beat };
+      this.active = true;
+      this.firstBeat = beat;
       this.lastBeat = beat;
-      this.airborne = true;
-      this.next = 'back';
-      return { judgement: j, dir: 'back', line: this.line };
+      this.missesInRow = 0;
+      this.history = [j];
+      this.line = Math.min(C.maxLine, this.line + (j === 'perfect' ? C.gainPerfect : C.gainGood));
+      return { kind: 'start', judgement: j, dir: 'back', line: this.line, beat };
     }
-    const dir = this.next;
-    if (dir === 'back') {
-      this.backJ = j;
-      this.next = 'forward';
-    } else {
-      const both = j === 'perfect' && this.backJ === 'perfect';
-      this.line = Math.min(C.maxLine, this.line + (both ? C.gainPerfect : C.gainGood));
-      this.next = 'back';
-    }
+    // Every tap after the first is an attempt at the next beat, however early it is.
+    const beat = this.lastBeat + 1;
+    const error = time - this.offset - beatTime(this.timing, beat);
+    return this.resolve(beat, judge(error), dist, false);
+  }
+
+  /** Call every frame: a beat that goes by with no tap counts as a bad stroke. */
+  tick(time: number, dist: number): StrokeResult | null {
+    if (!this.active) return null;
+    const beat = this.lastBeat + 1;
+    if (time - this.offset > beatTime(this.timing, beat) + TUNING.timing.good) return this.resolve(beat, 'miss', dist, true);
+    return null;
+  }
+
+  private resolve(beat: number, j: Judgement, dist: number, skipped: boolean): StrokeResult {
+    const dir = this.dirOf(beat);
     this.lastBeat = beat;
-    this.airborne = true;
-    return { judgement: j, dir, line: this.line };
-  }
-
-  private loseLine(): void {
-    this.line = Math.max(C.startLine, this.line - C.lossMiss);
-  }
-
-  /** Call every frame: if a beat goes by with no stroke, the line drops and shortens. */
-  tick(time: number): boolean {
-    if (this.airborne && this.lastBeat !== null && beatAt(this.timing, time, this.offset) > this.lastBeat + 1.5) {
-      this.loseLine();
-      this.airborne = false;
-      this.next = 'back';
-      this.lastBeat = null;
-      return true;
+    this.history.push(j);
+    if (j === 'miss') {
+      this.missesInRow++;
+      this.line = Math.max(C.startLine, this.line - C.lossMiss);
+      if (this.missesInRow >= C.missesToCollapse) {
+        this.active = false;
+        return { kind: 'collapse', judgement: j, dir, line: this.line, beat, skipped };
+      }
+      return { kind: 'stroke', judgement: j, dir, line: this.line, beat, skipped };
     }
-    return false;
-  }
-
-  canDeliver(): boolean {
-    return this.airborne && this.line >= C.minDeliver;
-  }
-
-  /**
-   * Drops the fly. `from` is where the reach is measured from (the angler), `rand`
-   * gives 0..1 numbers for the landing scatter.
-   */
-  deliver(time: number, from: P, target: P, rand: () => number): Landing | null {
-    if (!this.canDeliver()) return null;
-    const { beat, error } = nearestBeat(this.timing, time, this.offset);
-    // Delivering is the forward stroke, so it must come on the beat after a back cast.
-    const onForward = this.next === 'forward' && (this.lastBeat === null || beat === this.lastBeat + 1);
-    const j: Judgement = onForward ? judge(error) : 'miss';
-    const d = dist(from, target);
-    const short = this.line + C.shortSlack < d;
-    let aim = target;
-    if (short) {
-      const k = this.line / d;
-      aim = { x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k };
+    this.missesInRow = 0;
+    this.line = Math.min(C.maxLine, this.line + (j === 'perfect' ? C.gainPerfect : C.gainGood));
+    if (dir === 'forward' && this.line >= dist - C.slack) {
+      this.active = false;
+      return { kind: 'deliver', judgement: j, dir, line: this.line, beat };
     }
-    const spread = j === 'perfect' ? C.scatterPerfect : j === 'good' ? C.scatterGood : C.scatterMiss;
-    const a = rand() * Math.PI * 2;
-    const r = spread * (j === 'miss' ? 0.6 + 0.4 * rand() : Math.sqrt(rand()));
-    this.airborne = false;
-    this.next = 'back';
-    this.lastBeat = null;
-    return {
-      point: { x: aim.x + Math.cos(a) * r, y: aim.y + Math.sin(a) * r * 0.7 },
-      target,
-      judgement: j,
-      soft: j !== 'miss',
-      short,
-    };
+    return { kind: 'stroke', judgement: j, dir, line: this.line, beat };
   }
 }

@@ -1,18 +1,22 @@
-// Fight pattern generator (PLAN 1.5, SPEC 5). Pure and seeded.
+// Fight pattern generator (SPEC 5). Pure and seeded.
 //
 // Builds a note list on the beat grid out of four-beat phrases drawn from the species'
-// move set. Guarantees: every note is inside the water (with a margin), and every move
-// between notes is reachable with the mouse at the track's tempo (TUNING.fight.maxSpeed).
+// move set. The fight has an arc: the fish starts where it was hooked and is worked
+// toward the net, so each phrase is placed around an anchor that slides from the hook
+// point to the net. The last note is always the scoop at the net.
+//
+// Guarantees (unit tested): every note is inside the water with a margin, and every
+// move between notes is reachable with the mouse at the track's tempo.
 
 import { TUNING } from '../tuning';
 import { FISH, PHRASES, type Size } from '../data/fish';
-import { WATER } from '../data/river';
-import { along, dist, hashStr, insideWith, pathLength, pickWeighted, rng, type P } from '../core/geom';
+import { NET, WATER } from '../data/river';
+import { along, dist, hashStr, insideWith, lerpP, pathLength, pickWeighted, rng, type P } from '../core/geom';
 
 export type Note =
-  | { kind: 'tap'; beat: number; x: number; y: number }
-  | { kind: 'run'; beat: number; end: number; path: P[] }
-  | { kind: 'jump'; beat: number; x: number; y: number };
+  | { kind: 'tap'; beat: number; x: number; y: number; net?: boolean; n: number }
+  | { kind: 'run'; beat: number; end: number; path: P[]; n: number }
+  | { kind: 'jump'; beat: number; x: number; y: number; n: number };
 
 export interface PatternInput {
   species: string;
@@ -21,6 +25,7 @@ export interface PatternInput {
   seed: number;
   start?: P; // where the fish is when hooked
   water?: P[];
+  net?: P;
 }
 
 /** Where a note starts and ends, for chaining moves. */
@@ -33,80 +38,109 @@ export function seedFor(species: string, size: Size, extra = 0): number {
 }
 
 export function generatePattern(inp: PatternInput): Note[] {
-  const sp = FISH[inp.species];
-  const cfg = sp.sizes[inp.size];
+  const F = TUNING.fight;
+  const cfg = FISH[inp.species].sizes[inp.size];
   const water = inp.water ?? WATER;
-  const margin = TUNING.fight.waterMargin;
+  const net = inp.net ?? NET;
   const spb = 60 / inp.bpm;
   const r = rng(inp.seed);
-  // Leave a little headroom so the player is never asked for their absolute top speed.
-  const reach = (beats: number) => TUNING.fight.maxSpeed * beats * spb * 0.85;
-  const ok = (p: P) => insideWith(p, water, margin);
+  // Leave headroom so the player is never asked for their absolute top speed.
+  const reach = (beats: number) => F.maxSpeed * beats * spb * 0.85;
+  // The bottom strip of the screen is kept clear for the beat dots.
+  const ok = (p: P) => insideWith(p, water, F.waterMargin, 480, 264);
 
   const phraseCount = Math.floor(cfg.beats / 4);
   const jumpAt = new Set<number>();
-  for (let j = 0; j < cfg.jumps; j++) jumpAt.add(1 + Math.floor(r() * Math.max(1, phraseCount - 2)));
+  for (let tries = 0; jumpAt.size < cfg.jumps && tries < 50; tries++) jumpAt.add(1 + Math.floor(r() * Math.max(1, phraseCount - 2)));
 
-  let pos: P = inp.start && ok(inp.start) ? inp.start : findInside(r, water, margin);
-  let lastBeat = -4; // beat of the previous note's end, for reach checks
+  const start: P = inp.start && ok(inp.start) ? inp.start : nearestInside(inp.start ?? net, ok, net);
+  const k = (ph: number) => (phraseCount > 1 ? ph / (phraseCount - 1) : 1);
+  const anchorAt = (ph: number) => lerpP(start, net, Math.pow(k(ph), 1.3));
+  const rangeAt = (ph: number) => F.anchorStart + (F.anchorEnd - F.anchorStart) * k(ph);
+
+  let pos = start;
+  let lastBeat = -4; // beat where the previous note ended
   const notes: Note[] = [];
 
-  /** Picks a point near `from` at a distance in [lo, hi], inside the water. */
-  const stepFrom = (from: P, lo: number, hi: number): P => {
-    for (let tries = 0; tries < 60; tries++) {
+  /** A point lo..hi px from `from`, inside the water and within `range` of the anchor. */
+  const stepFrom = (from: P, lo: number, hi: number, anchor: P, range: number): P => {
+    hi = Math.max(lo, hi);
+    for (let tries = 0; tries < 80; tries++) {
       const d = lo + r() * (hi - lo);
       const a = r() * Math.PI * 2;
-      const p = { x: from.x + Math.cos(a) * d, y: from.y + Math.sin(a) * d * 0.7 };
-      if (ok(p) && dist(p, from) <= hi) return p;
+      const p = { x: from.x + Math.cos(a) * d, y: from.y + Math.sin(a) * d * 0.8 };
+      if (ok(p) && dist(p, anchor) <= range) return p;
     }
-    // Could not find one (fish backed into a corner): step toward open water instead.
-    const c = findInside(r, water, margin + 10);
-    const d = Math.min(hi, dist(from, c));
-    const k = dist(from, c) ? d / dist(from, c) : 0;
-    const p = { x: from.x + (c.x - from.x) * k, y: from.y + (c.y - from.y) * k };
-    return ok(p) ? p : from;
+    // Nothing fit (the fish is far from its anchor or cornered): head for the anchor.
+    const da = dist(from, anchor);
+    for (const f of [1, 0.6, 0.3]) {
+      const d = Math.min(hi, da) * f;
+      const p = da > 0 ? { x: from.x + ((anchor.x - from.x) * d) / da, y: from.y + ((anchor.y - from.y) * d) / da } : from;
+      if (ok(p)) return p;
+    }
+    return from;
   };
 
   for (let ph = 0; ph < phraseCount; ph++) {
     const base = ph * 4;
-    const name = jumpAt.has(ph) ? 'jump' : ph === 0 ? 'dart2' : pickWeighted(r, cfg.phrases);
-    for (const ev of PHRASES[name].events) {
+    const anchor = anchorAt(ph);
+    const range = rangeAt(ph);
+    const last = ph === phraseCount - 1;
+    const name = last ? 'net' : jumpAt.has(ph) ? 'jump' : ph === 0 ? 'open' : pickWeighted(r, cfg.phrases);
+    const events = last
+      ? [
+          { at: 0, kind: 'tap' as const, move: 'dart' as const },
+          { at: 1, kind: 'tap' as const, move: 'shake' as const },
+        ]
+      : PHRASES[name].events;
+    let n = 0;
+    for (const ev of events) {
       const beat = base + ev.at;
-      const gap = beat - lastBeat; // beats since the previous note ended
-      const maxD = reach(gap);
+      const maxD = reach(beat - lastBeat);
+      n++;
       if (ev.kind === 'jump') {
-        notes.push({ kind: 'jump', beat, x: pos.x, y: pos.y });
+        notes.push({ kind: 'jump', beat, x: pos.x, y: pos.y, n });
         lastBeat = beat;
         continue;
       }
       if (ev.kind === 'tap') {
-        const lo = ev.move === 'shake' ? 8 : Math.min(30, maxD * 0.5);
-        const hi = ev.move === 'shake' ? Math.min(22, maxD) : Math.min(110, maxD);
-        pos = stepFrom(pos, lo, Math.max(lo, hi));
-        notes.push({ kind: 'tap', beat, x: pos.x, y: pos.y });
+        const shake = ev.move === 'shake';
+        // In the last phrase the fish is dragged close to the net.
+        const a = last ? net : anchor;
+        const rg = last ? 40 : range;
+        pos = shake ? stepFrom(pos, 9, Math.min(22, maxD), a, rg + 20) : stepFrom(pos, Math.min(34, maxD * 0.5), Math.min(110, maxD), a, rg);
+        notes.push({ kind: 'tap', beat, x: pos.x, y: pos.y, n });
         lastBeat = beat;
         continue;
       }
       // A run: the head is a short step away, then the fish bolts along a curve.
       const len = ev.len ?? 2;
-      const head = stepFrom(pos, Math.min(20, maxD * 0.4), Math.min(70, maxD));
-      const path = makeRun(r, head, reach(len) * 0.9, ok);
-      notes.push({ kind: 'run', beat, end: beat + len, path });
+      const head = stepFrom(pos, Math.min(18, maxD * 0.4), Math.min(60, maxD), anchor, range);
+      const path = makeRun(r, head, reach(len) * 0.9, ok, anchor, range + 30);
+      notes.push({ kind: 'run', beat, end: beat + len, path, n });
       pos = path[path.length - 1];
       lastBeat = beat + len;
+    }
+    if (last) {
+      // The scoop. Two beats of room so the last drag to the net is always reachable.
+      const beat = base + 3;
+      const far = dist(pos, net) > reach(beat - lastBeat);
+      const at = far ? pos : net; // (never happens in practice; keeps the guarantee airtight)
+      notes.push({ kind: 'tap', beat, x: at.x, y: at.y, net: true, n: n + 1 });
     }
   }
   return notes;
 }
 
 /** A curved run starting at `head`, no longer than maxLen, staying inside. */
-function makeRun(r: () => number, head: P, maxLen: number, ok: (p: P) => boolean): P[] {
-  for (let tries = 0; tries < 60; tries++) {
+function makeRun(r: () => number, head: P, maxLen: number, ok: (p: P) => boolean, anchor: P, range: number): P[] {
+  for (let tries = 0; tries < 80; tries++) {
     const len = maxLen * (0.55 + r() * 0.4);
     const a = r() * Math.PI * 2;
-    const end = { x: head.x + Math.cos(a) * len, y: head.y + Math.sin(a) * len * 0.7 };
-    const bend = (r() - 0.5) * len * 0.6;
-    const mid = { x: (head.x + end.x) / 2 - Math.sin(a) * bend, y: (head.y + end.y) / 2 + Math.cos(a) * bend * 0.7 };
+    const end = { x: head.x + Math.cos(a) * len, y: head.y + Math.sin(a) * len * 0.8 };
+    if (tries < 50 && dist(end, anchor) > range) continue;
+    const bend = (r() - 0.5) * len * 0.7;
+    const mid = { x: (head.x + end.x) / 2 - Math.sin(a) * bend, y: (head.y + end.y) / 2 + Math.cos(a) * bend * 0.8 };
     const pts: P[] = [];
     for (let i = 0; i <= 16; i++) {
       const t = i / 16;
@@ -117,33 +151,29 @@ function makeRun(r: () => number, head: P, maxLen: number, ok: (p: P) => boolean
     }
     if (pts.every(ok) && pathLength(pts) <= maxLen) return pts;
   }
-  // Tight spot: a short straight run toward open water.
-  const pts = [head];
-  for (let i = 1; i <= 4; i++) pts.push({ x: head.x + i * 3, y: head.y });
-  return pts.every(ok) ? pts : [head, head];
+  return [head, head]; // cornered: the fish holds and you hold with it
 }
 
-function findInside(r: () => number, water: P[], margin: number): P {
-  for (let i = 0; i < 500; i++) {
-    const p = { x: 40 + r() * 420, y: 120 + r() * 140 };
-    if (insideWith(p, water, margin)) return p;
+function nearestInside(p: P, ok: (p: P) => boolean, toward: P): P {
+  for (let i = 0; i <= 40; i++) {
+    const q = lerpP(p, toward, i / 40);
+    if (ok(q)) return q;
   }
-  return { x: 300, y: 200 };
+  return toward;
 }
 
-/** Where the fish is at a beat (pattern-relative): gliding between notes, or along a run. */
+/** Where the fish is at a beat (pattern-relative): darting between notes, or along a run. */
 export function fishPosAt(notes: Note[], beat: number, start: P): P {
   let prevEnd = start;
   let prevBeat = -Infinity;
   for (const n of notes) {
     if (beat < n.beat) {
-      // Gliding toward this note. Ease so the fish darts, then settles.
-      const from = prevEnd;
+      // Darting toward this note: fast at first, settling as the beat arrives.
       const to = noteStart(n);
-      const span = Math.min(1.5, n.beat - (prevBeat === -Infinity ? n.beat - 1.5 : prevBeat));
+      const span = Math.min(1.25, n.beat - (prevBeat === -Infinity ? n.beat - 1.25 : prevBeat));
       const t = Math.max(0, Math.min(1, 1 - (n.beat - beat) / Math.max(0.25, span)));
       const e = 1 - Math.pow(1 - t, 3);
-      return { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
+      return { x: prevEnd.x + (to.x - prevEnd.x) * e, y: prevEnd.y + (to.y - prevEnd.y) * e };
     }
     if (n.kind === 'run' && beat <= n.end) return along(n.path, (beat - n.beat) / (n.end - n.beat));
     prevEnd = noteEnd(n);

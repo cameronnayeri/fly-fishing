@@ -1,29 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { generatePattern, noteEnd, noteEndBeat, noteStart, type Note } from '../src/fight/patterns';
-import { WATER } from '../src/data/river';
-import { insideWith, pathLength, dist } from '../src/core/geom';
+import { NET, SPOTS, WATER } from '../src/data/river';
+import { dist, insideWith, pathLength, pointInPoly, rng } from '../src/core/geom';
 import { TUNING } from '../src/tuning';
 import type { Size } from '../src/data/fish';
 
 const sizes: Size[] = ['small', 'medium', 'large'];
 const beatsFor = { small: 16, medium: 24, large: 32 };
+const jumpsFor = { small: 0, medium: 1, large: 2 };
 
-function allPoints(n: Note) {
-  return n.kind === 'run' ? n.path : [{ x: n.x, y: n.y }];
+const allPoints = (n: Note) => (n.kind === 'run' ? n.path : [{ x: n.x, y: n.y }]);
+
+/** A random point in the water, like wherever a fish might be hooked. */
+function randomStart(seed: number) {
+  const r = rng(seed * 977 + 5);
+  for (;;) {
+    const p = { x: r() * 480, y: r() * 270 };
+    if (pointInPoly(p, WATER)) return p;
+  }
 }
 
 describe('fight pattern generator', () => {
-  for (const bpm of [100, 130]) {
-    it(`500 seeds at ${bpm} bpm: inside the water, reachable, right length`, () => {
+  for (const bpm of [110, 140]) {
+    it(`500 seeds at ${bpm} bpm: inside the water, reachable, right length, ends at the net`, () => {
       const spb = 60 / bpm;
       for (let seed = 1; seed <= 500; seed++) {
         const size = sizes[seed % 3];
-        const notes = generatePattern({ species: 'brook', size, bpm, seed });
-        expect(notes.length).toBeGreaterThan(3);
+        const start = seed % 2 ? randomStart(seed) : SPOTS[seed % SPOTS.length];
+        const notes = generatePattern({ species: 'brook', size, bpm, seed, start });
+        expect(notes.length).toBeGreaterThan(5);
         const last = notes[notes.length - 1];
-        expect(noteEndBeat(last)).toBeLessThan(beatsFor[size]);
-        const jumps = notes.filter((n) => n.kind === 'jump').length;
-        expect(jumps).toBe(size === 'small' ? 0 : 1);
+        expect(last.kind === 'tap' && last.net).toBe(true);
+        expect(noteEndBeat(last)).toBe(beatsFor[size] - 1);
+        expect(dist(noteStart(last), NET)).toBeLessThan(0.01);
+        expect(notes.filter((n) => n.kind === 'jump').length).toBe(jumpsFor[size]);
         for (const n of notes) for (const p of allPoints(n)) expect(insideWith(p, WATER, TUNING.fight.waterMargin - 0.01)).toBe(true);
         for (let i = 1; i < notes.length; i++) {
           const gapBeats = notes[i].beat - noteEndBeat(notes[i - 1]);
@@ -31,22 +41,47 @@ describe('fight pattern generator', () => {
           const d = dist(noteEnd(notes[i - 1]), noteStart(notes[i]));
           expect(d).toBeLessThanOrEqual(TUNING.fight.maxSpeed * gapBeats * spb + 1e-6);
         }
-        for (const n of notes)
-          if (n.kind === 'run') expect(pathLength(n.path)).toBeLessThanOrEqual(TUNING.fight.maxSpeed * (n.end - n.beat) * spb);
+        for (const n of notes) if (n.kind === 'run') expect(pathLength(n.path)).toBeLessThanOrEqual(TUNING.fight.maxSpeed * (n.end - n.beat) * spb);
       }
     });
   }
 
   it('the same seed gives the same pattern', () => {
-    const a = generatePattern({ species: 'brook', size: 'large', bpm: 100, seed: 42 });
-    const b = generatePattern({ species: 'brook', size: 'large', bpm: 100, seed: 42 });
-    const c = generatePattern({ species: 'brook', size: 'large', bpm: 100, seed: 43 });
+    const a = generatePattern({ species: 'brook', size: 'large', bpm: 110, seed: 42, start: SPOTS[1] });
+    const b = generatePattern({ species: 'brook', size: 'large', bpm: 110, seed: 42, start: SPOTS[1] });
+    const c = generatePattern({ species: 'brook', size: 'large', bpm: 110, seed: 43, start: SPOTS[1] });
     expect(a).toEqual(b);
     expect(a).not.toEqual(c);
   });
 
-  it('bigger fish have longer patterns', () => {
-    const len = (s: Size) => noteEndBeat(generatePattern({ species: 'brook', size: s, bpm: 100, seed: 7 }).at(-1)!);
-    expect(len('large')).toBeGreaterThan(len('small'));
+  it('bigger fish are longer and busier', () => {
+    const avg = (s: Size) => {
+      let notes = 0;
+      let eighths = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const p = generatePattern({ species: 'brook', size: s, bpm: 110, seed, start: SPOTS[1] });
+        notes += p.length;
+        eighths += p.filter((n) => n.beat % 1 !== 0).length;
+      }
+      return { notes: notes / 40, eighths: eighths / 40 };
+    };
+    const small = avg('small');
+    const medium = avg('medium');
+    const large = avg('large');
+    expect(medium.notes).toBeGreaterThan(small.notes);
+    expect(large.notes).toBeGreaterThan(medium.notes);
+    expect(large.eighths).toBeGreaterThan(medium.eighths);
+    expect(medium.eighths).toBeGreaterThan(small.eighths);
+  });
+
+  it('the fish is worked toward the net as the fight goes on', () => {
+    let early = 0;
+    let late = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const p = generatePattern({ species: 'brook', size: 'large', bpm: 110, seed, start: SPOTS[2] });
+      early += dist(noteStart(p[1]), NET);
+      late += dist(noteStart(p[p.length - 3]), NET);
+    }
+    expect(late).toBeLessThan(early * 0.5);
   });
 });

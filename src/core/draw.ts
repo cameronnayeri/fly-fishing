@@ -1,7 +1,7 @@
 // Crisp 2D drawing on the 480x270 UI canvas. Everything is whole pixels via fillRect,
 // so shapes never get soft anti-aliased edges.
 
-import { drawText, textWidth } from './font';
+import { drawText, drawTextScaled, textWidth } from './font';
 import { COLORS } from './colors';
 
 export type Ctx = CanvasRenderingContext2D;
@@ -124,6 +124,11 @@ export function textC(c: Ctx, s: string, cx: number, y: number, color: string = 
 
 export function textR(c: Ctx, s: string, rx: number, y: number, color: string = COLORS.text): void {
   drawText(c, s, Math.round(rx - textWidth(s)), y, color);
+}
+
+/** Big centered text (k times the normal size). Graybox only: Step 2 gets a real display font. */
+export function textBigC(c: Ctx, s: string, cx: number, y: number, color: string = COLORS.text, k = 2): void {
+  drawTextScaled(c, s, Math.round(cx - (textWidth(s) * k) / 2), y, color, k);
 }
 
 /** Graybox panel: flat fill, 1 px border. */

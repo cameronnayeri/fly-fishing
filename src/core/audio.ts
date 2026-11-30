@@ -64,26 +64,27 @@ function noise(): AudioBuffer {
   return noiseBuf;
 }
 
-export function tone(freq: number, t: number, dur: number, vol: number, type: OscillatorType = 'square', dest?: AudioNode): void {
+export function tone(freq: number, t: number, dur: number, vol: number, type: OscillatorType = 'square', dest?: AudioNode, slideTo?: number): void {
   const c = audio();
   const o = c.createOscillator();
   const g = c.createGain();
   o.type = type;
   o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
   env(g, t, vol, 0.004, dur);
   o.connect(g).connect(dest ?? out());
   o.start(t);
   o.stop(t + dur + 0.05);
 }
 
-export function hiss(t: number, dur: number, vol: number, freq: number, dest?: AudioNode): void {
+export function hiss(t: number, dur: number, vol: number, freq: number, dest?: AudioNode, q = 1.2): void {
   const c = audio();
   const s = c.createBufferSource();
   s.buffer = noise();
   const f = c.createBiquadFilter();
   f.type = 'bandpass';
   f.frequency.value = freq;
-  f.Q.value = 1.2;
+  f.Q.value = q;
   const g = c.createGain();
   env(g, t, vol, 0.003, dur);
   s.connect(f).connect(g).connect(dest ?? out());
@@ -103,43 +104,107 @@ export function kick(t: number, vol: number, dest?: AudioNode): void {
   o.stop(t + 0.3);
 }
 
+// A minor pentatonic, two octaves. Fits every chord of the drum loop, so hits made in
+// time sound like part of the music.
+const PENT = [440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
+const pent = (i: number): number => PENT[Math.max(0, Math.min(PENT.length - 1, i))];
+
 /** Short named effects used across scenes. */
 export const sfx = {
-  hitPerfect: () => tone(1320, now(), 0.06, 0.12, 'square'),
-  hitGood: () => tone(990, now(), 0.06, 0.09, 'square'),
-  miss: () => {
-    tone(140, now(), 0.12, 0.12, 'sawtooth');
+  click: () => tone(1500, now(), 0.02, 0.06, 'square'),
+  stamp: () => {
+    kick(now(), 0.7);
+    hiss(now(), 0.08, 0.3, 900);
   },
-  tick: () => tone(1760, now(), 0.025, 0.05, 'triangle'),
-  wrap: (pitch = 1) => {
-    hiss(now(), 0.05, 0.12, 2400 * pitch);
-    tone(600 * pitch, now(), 0.03, 0.04, 'triangle');
+
+  // ---- tying ----
+  ratchet: (p: number) => tone(700 + p * 900, now(), 0.012, 0.035, 'square'),
+  wrapDone: (i: number, tight: boolean) => {
+    tone(pent(i + 2), now(), 0.09, tight ? 0.11 : 0.06, tight ? 'square' : 'triangle');
+    hiss(now(), 0.05, 0.1, 3000);
+  },
+  stepDone: (good: boolean) => {
+    const seq = good ? [523.25, 659.25, 783.99, 1046.5] : [392, 440];
+    seq.forEach((f, i) => tone(f, now() + i * 0.07, 0.12, 0.1, good ? 'square' : 'triangle'));
+  },
+  snap: () => {
+    hiss(now(), 0.12, 0.5, 2600);
+    tone(900, now(), 0.18, 0.14, 'sawtooth', undefined, 120);
+  },
+  creak: (p: number) => tone(160 + p * 120, now(), 0.03, 0.03, 'sawtooth'),
+  grab: () => tone(740, now(), 0.04, 0.08, 'triangle'),
+  place: () => {
+    tone(330, now(), 0.06, 0.1, 'triangle');
+    hiss(now(), 0.06, 0.12, 1800);
   },
   snip: () => {
-    hiss(now(), 0.03, 0.3, 5000);
-    hiss(now() + 0.05, 0.03, 0.25, 4200);
+    hiss(now(), 0.03, 0.35, 5000);
+    hiss(now() + 0.05, 0.03, 0.3, 4200);
   },
-  whoosh: (forward: boolean) => hiss(now(), 0.14, 0.18, forward ? 1400 : 900),
-  plop: () => {
-    tone(420, now(), 0.08, 0.15, 'sine');
-    hiss(now(), 0.1, 0.12, 800);
+  clatter: () => [0, 0.09, 0.16, 0.21].forEach((d, i) => tone(300 - i * 40, now() + 0.25 + d, 0.03, 0.08 - i * 0.015, 'square')),
+  nope: () => tone(180, now(), 0.08, 0.07, 'triangle'),
+
+  // ---- river ----
+  stroke: (forward: boolean, quality: number) => {
+    hiss(now(), 0.16, 0.16 + quality * 0.08, forward ? 1500 : 950, undefined, 2);
+    if (quality > 0) tone(forward ? 660 : 440, now(), 0.05, 0.035 + quality * 0.02, 'triangle');
+  },
+  tangle: () => {
+    tone(150, now(), 0.14, 0.12, 'sawtooth');
+    hiss(now(), 0.1, 0.2, 500);
+  },
+  zip: () => hiss(now(), 0.28, 0.2, 2600, undefined, 3),
+  plop: (soft: boolean) => {
+    tone(soft ? 520 : 380, now(), 0.07, soft ? 0.07 : 0.14, 'sine');
+    hiss(now(), soft ? 0.05 : 0.12, soft ? 0.06 : 0.16, 900);
   },
   slap: () => {
-    hiss(now(), 0.18, 0.4, 500);
-    kick(now(), 0.3);
+    hiss(now(), 0.22, 0.45, 500);
+    kick(now(), 0.35);
   },
-  take: () => {
-    hiss(now(), 0.12, 0.3, 700);
-    tone(880, now() + 0.02, 0.1, 0.1, 'triangle');
-    tone(1175, now() + 0.1, 0.12, 0.1, 'triangle');
+  strip: (quality: number, n: number) => {
+    hiss(now(), 0.05, 0.08, 1400);
+    if (quality > 0) tone(pent(n % 5) / 2, now(), 0.07, 0.05 + quality * 0.03, 'triangle');
+    else tone(140, now(), 0.06, 0.05, 'triangle');
+  },
+  interest: (level: number) => tone(330 + level * 330, now(), 0.1, 0.06, 'sine'),
+  flee: () => hiss(now(), 0.18, 0.2, 700),
+  /** A rising sweep that ends exactly at audio time `at`: the cue for the hookset. */
+  strikeCue: (at: number) => {
+    const t0 = Math.max(now(), at - 0.45);
+    const c = audio();
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(260, t0);
+    o.frequency.exponentialRampToValueAtTime(1040, at);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.12, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
+    o.connect(g).connect(out());
+    o.start(t0);
+    o.stop(at + 0.1);
+    hiss(at, 0.14, 0.3, 800);
   },
   hooked: () => {
-    tone(660, now(), 0.08, 0.12, 'square');
-    tone(990, now() + 0.08, 0.12, 0.12, 'square');
+    tone(659.25, now(), 0.08, 0.13, 'square');
+    tone(987.77, now() + 0.08, 0.14, 0.13, 'square');
+    kick(now(), 0.5);
   },
+
+  // ---- fight ----
+  hit: (perfect: boolean, combo: number) => {
+    const i = combo % 8;
+    tone(pent(i), now(), 0.09, perfect ? 0.11 : 0.07, perfect ? 'square' : 'triangle');
+    if (perfect) tone(pent(i) * 2, now(), 0.04, 0.03, 'square');
+  },
+  miss: () => tone(140, now(), 0.12, 0.12, 'sawtooth'),
+  tick: (combo: number) => tone(pent(combo % 8) * 2, now(), 0.02, 0.04, 'triangle'),
   splash: () => hiss(now(), 0.3, 0.35, 1100),
-  landed: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, now() + i * 0.09, 0.14, 0.1, 'square')),
-  escaped: () => [392, 330, 262].forEach((f, i) => tone(f, now() + i * 0.12, 0.16, 0.1, 'triangle')),
-  click: () => tone(1500, now(), 0.02, 0.06, 'square'),
-  stamp: () => kick(now(), 0.5),
+  net: () => {
+    hiss(now(), 0.25, 0.35, 1600);
+    kick(now(), 0.6);
+  },
+  landed: () => [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => tone(f, now() + 0.1 + i * 0.09, 0.16, 0.11, 'square')),
+  escaped: () => [392, 329.63, 261.63].forEach((f, i) => tone(f, now() + i * 0.13, 0.18, 0.1, 'triangle')),
 };

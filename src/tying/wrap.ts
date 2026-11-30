@@ -1,72 +1,93 @@
-// The wrap gesture (PLAN 1.12). Pure.
+// The wrap gesture (SPEC 3). Pure.
 //
-// Seen from the side, thread wrapped around a hook goes over the shank, then under it,
-// then over again. So a turn is counted each time the cursor has gone to one side of the
-// shank, to the other side, and back. Circling the mouse around the hook does exactly
-// that. A band of TUNING.tying.minRadius px on each side of the shank is a dead zone, so
-// small jitter near the hook never counts. Counting crossings (instead of measuring
-// angles) means speed and mouse sample rate can't skip or double a turn.
+// The bench is seen at a three-quarter angle, so circling the mouse around the hook is
+// a real orbit around the shank. The scene turns each mouse sample into an angle around
+// the shank and a distance from it; this class adds the angles up into turns.
 //
-// The turn is laid at the average sideways position of the cursor during that turn, so
-// moving sideways while circling walks the wraps along the shank.
+// - Adding up angle (instead of counting crossings or full circles) means progress is
+//   continuous, so the material can be laid down smoothly as the hand moves, and speed
+//   or mouse sample rate cannot skip or double a turn.
+// - The first eighth of a turn decides the direction. Going back the other way unwinds.
+// - Each bit of progress is filed as "tight" (thread held in the tension band) or
+//   "loose" (thread slack), which is what the grader looks at.
 
-export interface Turn {
-  x: number; // screen x where the turn was laid
-}
+export type Zone = 'dead' | 'slack' | 'good';
 
-export class WrapCounter {
-  private side: 'above' | 'below' | null = null;
-  private halves = 0;
-  private sumX = 0;
-  private n = 0;
-  /** Fires each half turn (for a small sound and the thread animation). */
-  onHalf: ((side: 'above' | 'below') => void) | null = null;
+const TAU = Math.PI * 2;
 
-  constructor(
-    public shankY: number,
-    public band: number,
-    /** Only movement this close to the hook counts (so reaching for the drawer is not a wrap). */
-    public area: { x0: number; x1: number; maxDy: number } = { x0: -Infinity, x1: Infinity, maxDy: Infinity },
-  ) {}
+export class Spinner {
+  turns = 0; // progress, 0..need
+  tight = 0; // turns laid with good tension
+  loose = 0; // turns laid slack
+  dir = 0; // +1 or -1 once the player has picked a direction
+  private last: number | null = null;
+  private pending = 0;
 
-  reset(): void {
-    this.side = null;
-    this.halves = 0;
-    this.sumX = 0;
-    this.n = 0;
+  constructor(public need: number) {}
+
+  /** The player let go: the next sample starts fresh instead of jumping. */
+  lift(): void {
+    this.last = null;
   }
 
-  /** Progress toward the next turn, 0..1 (for drawing). */
-  progress(): number {
-    return this.halves / 2;
+  get done(): boolean {
+    return this.turns >= this.need - 1e-6;
   }
 
-  feed(x: number, y: number): Turn | null {
-    if (x < this.area.x0 || x > this.area.x1 || Math.abs(y - this.shankY) > this.area.maxDy) {
-      // Left the hook: any half-finished turn is dropped.
-      this.reset();
-      return null;
+  /** 0..1: share of the wraps that were tight. */
+  quality(): number {
+    const total = this.tight + this.loose;
+    return total > 0 ? this.tight / total : 0;
+  }
+
+  /** One mouse sample. Returns the progress it added (negative if it unwound). */
+  feed(angle: number, zone: Zone): number {
+    if (zone === 'dead') {
+      this.last = null; // too close to the hook for the angle to mean anything
+      return 0;
     }
-    this.sumX += x;
-    this.n++;
-    const dy = y - this.shankY;
-    const now = dy < -this.band ? 'above' : dy > this.band ? 'below' : null;
-    if (!now || now === this.side) return null;
-    if (this.side === null) {
-      // First time we know which side we're on: the turn starts here.
-      this.side = now;
-      this.sumX = x;
-      this.n = 1;
-      return null;
+    if (this.last === null) {
+      this.last = angle;
+      return 0;
     }
-    this.side = now;
-    this.halves++;
-    this.onHalf?.(now);
-    if (this.halves < 2) return null;
-    const turn = { x: this.sumX / this.n };
-    this.halves = 0;
-    this.sumX = x;
-    this.n = 1;
-    return turn;
+    let d = angle - this.last;
+    while (d > Math.PI) d -= TAU;
+    while (d < -Math.PI) d += TAU;
+    this.last = angle;
+    let turns = d / TAU;
+    if (this.dir === 0) {
+      this.pending += turns;
+      if (Math.abs(this.pending) < 0.12) return 0;
+      this.dir = Math.sign(this.pending);
+      turns = this.pending;
+      this.pending = 0;
+    }
+    return this.apply(turns * this.dir, zone);
+  }
+
+  /** Undo n turns (the thread snapped). */
+  rewind(n: number): void {
+    this.apply(-Math.abs(n), 'good');
+    this.last = null;
+  }
+
+  private apply(delta: number, zone: Zone): number {
+    const before = this.turns;
+    this.turns = Math.max(0, Math.min(this.need, before + delta));
+    const applied = this.turns - before;
+    if (applied > 0) {
+      if (zone === 'good') this.tight += applied;
+      else this.loose += applied;
+    } else if (applied < 0) {
+      const total = this.tight + this.loose;
+      const keep = total > 0 ? Math.max(0, total + applied) / total : 0;
+      this.tight *= keep;
+      this.loose *= keep;
+    }
+    if (this.turns === 0 && delta < 0) {
+      this.dir = 0; // fully unwound: either direction can start again
+      this.pending = 0;
+    }
+    return applied;
   }
 }

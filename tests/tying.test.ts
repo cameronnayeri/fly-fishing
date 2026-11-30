@@ -1,96 +1,140 @@
 import { describe, expect, it } from 'vitest';
-import { WrapCounter } from '../src/tying/wrap';
-import { gradeFly, type TieRecord } from '../src/tying/grade';
+import { Spinner, type Zone } from '../src/tying/wrap';
+import { emptyRecord, gradeFly, tailScore, trimScore, type TieRecord } from '../src/tying/grade';
+import { TUNING } from '../src/tuning';
 
-/** Records a circular mouse path around (cx, cy). */
-function circlePath(opts: { turns: number; perTurn: number; r: number; cx: number; cy: number; drift?: number; ry?: number; reverse?: boolean }) {
-  const pts: { x: number; y: number }[] = [];
-  const n = Math.round(opts.turns * opts.perTurn);
-  for (let i = 0; i <= n; i++) {
-    const a = (i / opts.perTurn) * Math.PI * 2 * (opts.reverse ? -1 : 1) - Math.PI / 2;
-    pts.push({ x: opts.cx + (opts.drift ?? 0) * (i / n) + Math.cos(a) * opts.r, y: opts.cy + Math.sin(a) * (opts.ry ?? opts.r) });
-  }
-  return pts;
-}
+const TAU = Math.PI * 2;
 
-function count(pts: { x: number; y: number }[], shankY = 100) {
-  const w = new WrapCounter(shankY, 10);
-  const turns: number[] = [];
-  for (const p of pts) {
-    const t = w.feed(p.x, p.y);
-    if (t) turns.push(t.x);
-  }
-  return turns;
+/** Feeds a spinner `turns` circles sampled `perTurn` times each. */
+function spin(sp: Spinner, turns: number, perTurn: number, zone: Zone = 'good', dir = 1, from = 0.3) {
+  const n = Math.round(Math.abs(turns) * perTurn);
+  for (let i = 0; i <= n; i++) sp.feed(from + ((dir * i) / perTurn) * TAU, zone);
 }
 
 describe('wrap gesture', () => {
-  // 60 Hz mouse at 0.5 turns/s = 120 samples per turn; 60 Hz at 6 turns/s = 10 per turn.
+  // 120 samples per turn is a slow hand; 6 is about as fast as a mouse can circle.
   for (const perTurn of [120, 40, 10, 6]) {
-    it(`counts exactly, ${perTurn} mouse samples per turn`, () => {
-      expect(count(circlePath({ turns: 8, perTurn, r: 30, cx: 200, cy: 100 })).length).toBe(8);
-      expect(count(circlePath({ turns: 5, perTurn, r: 30, cx: 200, cy: 100, reverse: true })).length).toBe(5);
+    it(`adds up turns exactly at ${perTurn} mouse samples per turn, either direction`, () => {
+      const a = new Spinner(20);
+      spin(a, 8, perTurn);
+      expect(a.turns).toBeCloseTo(8, 5);
+      const b = new Spinner(20);
+      spin(b, 5, perTurn, 'good', -1);
+      expect(b.turns).toBeCloseTo(5, 5);
+      expect(b.dir).toBe(-1);
     });
   }
 
-  it('counts lopsided circles and ellipses that still go around the hook', () => {
-    expect(count(circlePath({ turns: 6, perTurn: 30, r: 40, ry: 18, cx: 200, cy: 104 })).length).toBe(6);
+  it('progress is continuous, so material can be laid as the hand moves', () => {
+    const sp = new Spinner(3);
+    spin(sp, 0.5, 40);
+    expect(sp.turns).toBeCloseTo(0.5, 5);
   });
 
-  it('circling away from the hook, or jitter near it, does not count', () => {
-    expect(count(circlePath({ turns: 6, perTurn: 30, r: 20, cx: 200, cy: 60 })).length).toBe(0);
-    expect(count(circlePath({ turns: 20, perTurn: 30, r: 8, cx: 200, cy: 100 })).length).toBe(0);
+  it('stops at the number of turns the step needs', () => {
+    const sp = new Spinner(3);
+    spin(sp, 5, 30);
+    expect(sp.turns).toBe(3);
+    expect(sp.done).toBe(true);
   });
 
-  it('reaching to the drawer and back is not a wrap', () => {
-    const w = new WrapCounter(100, 10, { x0: 100, x1: 300, maxDy: 90 });
-    const path = [
-      { x: 200, y: 230 }, { x: 200, y: 220 }, // at the drawer, far below
-      { x: 200, y: 70 }, // back above the hook
-      { x: 200, y: 130 }, { x: 200, y: 70 }, // one real turn
-    ];
-    const turns = path.map((p) => w.feed(p.x, p.y)).filter(Boolean);
-    expect(turns.length).toBe(1);
+  it('jitter does not count as wrapping', () => {
+    const sp = new Spinner(3);
+    for (let i = 0; i < 400; i++) sp.feed(1 + Math.sin(i * 1.7) * 0.2, 'good');
+    expect(sp.turns).toBe(0);
   });
 
-  it('moving sideways while circling walks the wraps along', () => {
-    const xs = count(circlePath({ turns: 10, perTurn: 30, r: 30, cx: 300, cy: 100, drift: -200 }));
-    expect(xs.length).toBe(10);
-    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeLessThan(xs[i - 1]);
+  it('movement right at the hook is ignored and does not cause a jump', () => {
+    const sp = new Spinner(3);
+    spin(sp, 1, 30);
+    sp.feed(2.5, 'dead');
+    sp.feed(5.5, 'dead');
+    spin(sp, 1, 30, 'good', 1, 4);
+    expect(sp.turns).toBeCloseTo(2, 5);
+  });
+
+  it('letting go and gripping again somewhere else does not add a jump', () => {
+    const sp = new Spinner(3);
+    spin(sp, 1, 30);
+    sp.lift();
+    spin(sp, 0.5, 30, 'good', 1, 3);
+    expect(sp.turns).toBeCloseTo(1.5, 5);
+  });
+
+  it('going back the other way unwinds, and from zero either direction can start', () => {
+    const sp = new Spinner(3);
+    spin(sp, 2, 30);
+    sp.lift();
+    spin(sp, 0.5, 30, 'good', -1);
+    expect(sp.turns).toBeCloseTo(1.5, 5);
+    sp.lift();
+    spin(sp, 1.5, 30, 'good', -1);
+    expect(sp.turns).toBeCloseTo(0, 5);
+    sp.lift();
+    spin(sp, 0.2, 30, 'good', -1); // a little more the same way: fully unwound
+    expect(sp.dir).toBe(-1); // ...and now wrapping the other way round
+    expect(sp.turns).toBeGreaterThan(0);
+  });
+
+  it('files each wrap as tight or loose', () => {
+    const sp = new Spinner(4);
+    spin(sp, 1, 30, 'good');
+    spin(sp, 1, 30, 'slack', 1, 0.3);
+    expect(sp.tight).toBeCloseTo(1, 5);
+    expect(sp.loose).toBeCloseTo(1, 5);
+    expect(sp.quality()).toBeCloseTo(0.5, 5);
+  });
+
+  it('a snapped thread undoes a turn', () => {
+    const sp = new Spinner(3);
+    spin(sp, 2.5, 30);
+    sp.rewind(1);
+    expect(sp.turns).toBeCloseTo(1.5, 5);
+    expect(sp.tight).toBeCloseTo(1.5, 5);
+  });
+
+  it('a whole fly takes fewer than 20 circles', () => {
+    const t = TUNING.tying.turns;
+    expect(t.thread + t.tailLock + t.body + t.hackle + t.whip).toBeLessThan(20);
   });
 });
 
 describe('fly grader', () => {
-  const careful: TieRecord = {
-    tailRatio: 1.02,
-    thread: Array.from({ length: 12 }, (_, i) => 0.85 - i * 0.07),
-    tailTie: [0.04, 0.06, 0.08],
-    body: Array.from({ length: 13 }, (_, i) => 0.02 + i * 0.07),
-    hackle: [0.1, 0.25, 0.4, 0.55, 0.7, 0.85],
-    finish: [0.86, 0.88, 0.9],
-    trimPx: 2,
-  };
-  const sloppy: TieRecord = {
-    tailRatio: 1.7,
-    thread: [0.8, 0.5, 0.1],
-    tailTie: [0.35, 0.5, 0.05],
-    body: [0.1, 0.12, 0.13, 0.4, 0.42, 0.98],
-    hackle: [0.2, 0.25, 0.9],
-    finish: [0.97, 0.99, 0.6],
-    trimPx: 28,
-  };
+  const careful: TieRecord = { thread: 1, tail: 1.02, lock: 1, body: 0.97, hackle: 0.95, whipSpeed: 1, whipTight: 1, trim: 0.1, snaps: 0 };
+  const sloppy: TieRecord = { thread: 0.2, tail: 0.35, lock: 0, body: 0.3, hackle: 0.1, whipSpeed: 0.25, whipTight: 0.2, trim: 0.8, snaps: 1 };
 
   it('a careful tie scores above 85', () => {
     const g = gradeFly(careful);
     expect(g.score).toBeGreaterThan(85);
-    expect(['Sharp', 'Clean']).toContain(g.stamp);
+    expect(g.stamp).toBe('Sharp');
   });
 
   it('a sloppy tie scores below 50', () => {
-    const g = gradeFly(sloppy);
-    expect(g.score).toBeLessThan(50);
+    expect(gradeFly(sloppy).score).toBeLessThan(50);
   });
 
-  it('a long tag costs points', () => {
-    expect(gradeFly({ ...careful, trimPx: 30 }).score).toBeLessThan(gradeFly(careful).score);
+  it('an untied fly scores zero', () => {
+    expect(gradeFly(emptyRecord()).score).toBe(0);
+  });
+
+  it('tail length: spot on inside the band, worse the farther off', () => {
+    expect(tailScore(1)).toBe(1);
+    expect(tailScore(1 + TUNING.tying.tailSpot * 0.9)).toBe(1);
+    expect(tailScore(1.3)).toBeLessThan(1);
+    expect(tailScore(1.3)).toBeGreaterThan(tailScore(1.45));
+    expect(tailScore(0.4)).toBe(0);
+  });
+
+  it('a long tag and a snapped thread both cost points', () => {
+    expect(trimScore(0.05)).toBe(1);
+    expect(trimScore(0.6)).toBeLessThan(0.6);
+    expect(gradeFly({ ...careful, trim: 0.9 }).score).toBeLessThan(gradeFly(careful).score);
+    expect(gradeFly({ ...careful, snaps: 2 }).score).toBe(gradeFly(careful).score - 2 * TUNING.tying.snapPenalty);
+  });
+
+  it('each part gets a word', () => {
+    const words = gradeFly(careful).parts.map((p) => p.word);
+    expect(words).toEqual(['TIGHT', 'SPOT ON', 'TIGHT', 'EVEN', 'CRISP']);
+    expect(gradeFly(sloppy).parts[1].word).toBe('SHORT');
   });
 });

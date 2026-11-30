@@ -1,6 +1,7 @@
-// The one river (SPEC 4), laid out in screen pixels (480x270) to match Cameron's sketch:
-// falls top center dropping into a pool, a side arm coming in from the upper left, the
-// river running out to the lower right, the angler on the near bank, lower left.
+// The one river (SPEC 4), laid out in screen pixels (480x270). Second pass: zoomed in so
+// the water fills about two thirds of the screen. Still Cameron's sketch: falls top
+// center dropping into a pool, a side arm coming in from the left, the river running
+// out to the lower right, the angler on the near bank at the lower left.
 // The 3D graybox is built FROM these screen shapes, so this file is the layout.
 
 export interface Pt {
@@ -8,57 +9,68 @@ export interface Pt {
   y: number;
 }
 
-/** The water's edge, clockwise. */
+/** The water's edge, clockwise: far bank, right edge, bottom edge, near bank. */
 export const WATER: Pt[] = [
-  { x: 0, y: 62 }, { x: 28, y: 68 }, { x: 78, y: 74 }, { x: 106, y: 79 }, { x: 147, y: 88 },
-  { x: 163, y: 96 }, { x: 172, y: 118 }, { x: 178, y: 132 }, { x: 253, y: 150 }, { x: 300, y: 158 },
-  { x: 350, y: 166 }, { x: 410, y: 180 }, { x: 480, y: 188 }, { x: 480, y: 270 }, { x: 368, y: 270 },
-  { x: 310, y: 236 }, { x: 255, y: 223 }, { x: 167, y: 207 }, { x: 130, y: 195 }, { x: 68, y: 178 },
-  { x: 55, y: 167 }, { x: 47, y: 129 }, { x: 0, y: 115 },
+  { x: 0, y: 72 }, { x: 45, y: 66 }, { x: 100, y: 60 }, { x: 150, y: 57 }, { x: 190, y: 60 },
+  { x: 290, y: 62 }, { x: 335, y: 64 }, { x: 400, y: 74 }, { x: 445, y: 84 }, { x: 480, y: 92 },
+  { x: 480, y: 270 }, { x: 214, y: 270 }, { x: 178, y: 246 }, { x: 142, y: 222 }, { x: 106, y: 197 },
+  { x: 70, y: 172 }, { x: 38, y: 150 }, { x: 0, y: 138 },
 ];
 
-/** Where the falls meet the pool (the cliff foot), left to right. */
-export const FALLS_FOOT: Pt[] = [{ x: 178, y: 132 }, { x: 253, y: 150 }];
-/** Screen height of the cliff top above the falls. */
-export const CLIFF_TOP_Y = 58;
+/** The cliff foot, left to right. The falls pour over the middle two points. */
+export const CLIFF_FOOT: Pt[] = [{ x: 150, y: 57 }, { x: 190, y: 60 }, { x: 290, y: 62 }, { x: 335, y: 64 }];
+/** Screen row of the cliff top above the falls. */
+export const CLIFF_TOP_Y = 12;
 
 export interface Rock extends Pt {
   r: number; // screen radius
 }
 
+/** Rocks standing in the water. */
 export const ROCKS: Rock[] = [
-  { x: 368, y: 214, r: 14 }, // the big midstream rock
-  { x: 205, y: 168, r: 8 }, // in the pool
-  { x: 92, y: 96, r: 7 }, // in the side arm
+  { x: 332, y: 146, r: 13 },
+  { x: 158, y: 116, r: 8 },
+  { x: 298, y: 230, r: 9 },
+  { x: 430, y: 150, r: 7 },
 ];
 
-/** Bank rocks and bushes (scenery only). */
+/** Bank scenery only. */
 export const BANK_ROCKS: Rock[] = [
-  { x: 82, y: 186, r: 9 }, { x: 226, y: 230, r: 8 }, { x: 384, y: 150, r: 12 }, { x: 46, y: 228, r: 6 },
+  { x: 36, y: 238, r: 9 }, { x: 128, y: 252, r: 7 }, { x: 20, y: 176, r: 6 }, { x: 62, y: 46, r: 8 }, { x: 424, y: 60, r: 9 },
 ];
 export const BUSHES: Rock[] = [
-  { x: 20, y: 160, r: 16 }, { x: 140, y: 74, r: 14 }, { x: 330, y: 120, r: 12 }, { x: 440, y: 150, r: 14 },
+  { x: 12, y: 208, r: 10 }, { x: 78, y: 262, r: 12 }, { x: 96, y: 40, r: 11 }, { x: 384, y: 48, r: 11 }, { x: 462, y: 64, r: 12 },
 ];
+export const TREES: Pt[] = [{ x: 22, y: 38 }, { x: 128, y: 30 }, { x: 362, y: 34 }, { x: 440, y: 40 }];
 
 export interface FlowPath {
   pts: Pt[];
   speed: number; // px per second
 }
 
-/** The current. A drifting fly follows the nearest of these. */
+/** The current. A drifting fly follows a blend of these. */
 export const FLOWS: FlowPath[] = [
-  { pts: [{ x: 0, y: 90 }, { x: 60, y: 98 }, { x: 120, y: 112 }, { x: 165, y: 140 }, { x: 215, y: 172 }, { x: 290, y: 202 }, { x: 380, y: 234 }, { x: 480, y: 262 }], speed: 24 },
-  { pts: [{ x: 215, y: 146 }, { x: 240, y: 166 }, { x: 300, y: 190 }, { x: 400, y: 216 }, { x: 480, y: 236 }], speed: 30 },
-  { pts: [{ x: 255, y: 156 }, { x: 330, y: 172 }, { x: 410, y: 190 }, { x: 480, y: 202 }], speed: 34 },
+  { pts: [{ x: 238, y: 66 }, { x: 242, y: 110 }, { x: 272, y: 150 }, { x: 332, y: 186 }, { x: 410, y: 216 }, { x: 480, y: 236 }], speed: 20 },
+  { pts: [{ x: 0, y: 104 }, { x: 70, y: 112 }, { x: 140, y: 130 }, { x: 220, y: 160 }, { x: 300, y: 200 }, { x: 380, y: 240 }, { x: 440, y: 270 }], speed: 15 },
+  { pts: [{ x: 286, y: 70 }, { x: 322, y: 100 }, { x: 380, y: 126 }, { x: 440, y: 146 }, { x: 480, y: 156 }], speed: 22 },
+  { pts: [{ x: 132, y: 188 }, { x: 190, y: 224 }, { x: 250, y: 256 }, { x: 300, y: 270 }], speed: 9 },
 ];
 
-/** Where fish hold (SPEC 4): the pool, a mid-river seam, and behind the big rock. */
-export const SPOTS: Pt[] = [
-  { x: 224, y: 158 },
-  { x: 298, y: 199 },
-  { x: 404, y: 230 },
+export interface Spot extends Pt {
+  /** Chance of each size here. Missing = the species' usual odds. */
+  odds?: { small: number; medium: number; large: number };
+}
+
+/** Where fish hold: the pool under the falls, behind rocks, along seams. */
+export const SPOTS: Spot[] = [
+  { x: 238, y: 100, odds: { small: 0.15, medium: 0.45, large: 0.4 } },
+  { x: 354, y: 160 },
+  { x: 414, y: 198 },
+  { x: 94, y: 112, odds: { small: 0.7, medium: 0.3, large: 0 } },
+  { x: 236, y: 212 },
+  { x: 436, y: 122, odds: { small: 0.3, medium: 0.4, large: 0.3 } },
 ];
 
-/** The angler's feet, and the rod tip when the rod is held up. */
-export const ANGLER: Pt = { x: 112, y: 206 };
-export const ROD_TIP: Pt = { x: 140, y: 168 };
+/** The angler's feet (on the near bank) and where a landed fish is scooped up. */
+export const ANGLER: Pt = { x: 84, y: 214 };
+export const NET: Pt = { x: 146, y: 192 };

@@ -31,8 +31,15 @@ export function dueSteps(t: Timing, nextIndex: number, to: number, stepsPerBeat 
   return out;
 }
 
-// A gentle 4-bar bass line so the loop has bars you can feel (roots of Am F C G).
+// Four bars: Am, F, C, G. Bass roots and the three chord tones the pluck plays.
 const BASS = [110, 87.31, 130.81, 98];
+const ARP = [
+  [440, 523.25, 659.25],
+  [440, 523.25, 698.46],
+  [392, 523.25, 659.25],
+  [392, 493.88, 587.33],
+];
+const ARP_ORDER = [0, 1, 2, 1, 0, 2, 1, 2];
 
 class Music {
   timing: Timing = { bpm: TUNING.music.bpm, beat0: 0 };
@@ -116,17 +123,22 @@ class Music {
   private hit(step: number, t: number): void {
     const g = this.gain!;
     const beat = step / 2;
-    const inBar = beat % 4;
-    const bar = Math.floor(beat / 4);
-    if (step % 2 === 0) {
-      if (inBar === 0) {
-        kick(t, 0.9, g);
-        tone(1568, t, 0.05, 0.05, 'square', g); // downbeat blip: you can always find "one"
-      } else if (inBar === 2) kick(t, 0.7, g);
-      else hiss(t, 0.12, 0.35, 1800, g); // snare on 2 and 4
-      tone(BASS[bar % 4], t, 0.22, 0.12, 'triangle', g);
+    const inBar = beat % 4; // 0, 0.5, 1 ... 3.5
+    const bar = Math.floor(beat / 4) % 4;
+    // Drums: kick on 1 and 3 (plus a soft push before 3), snare on 2 and 4, hats on eighths.
+    if (inBar === 0) kick(t, 0.9, g);
+    if (inBar === 2) kick(t, 0.75, g);
+    if (inBar === 1.5) kick(t, 0.35, g);
+    if (inBar === 1 || inBar === 3) {
+      hiss(t, 0.11, 0.32, 1900, g);
+      tone(190, t, 0.05, 0.08, 'triangle', g);
     }
-    hiss(t, 0.03, step % 2 ? 0.06 : 0.1, 7500, g); // hats on eighths
+    hiss(t, 0.025, step % 2 ? 0.05 : 0.09, 7800, g);
+    // Bass: the root on every beat, an octave up on the "and".
+    if (step % 2 === 0) tone(BASS[bar], t, 0.2, 0.15, 'triangle', g);
+    else tone(BASS[bar] * 2, t, 0.08, 0.05, 'triangle', g);
+    // A quiet pluck walking the chord, so bars are easy to feel.
+    tone(ARP[bar][ARP_ORDER[step % 8]], t, 0.1, 0.028, 'square', g);
   }
 }
 

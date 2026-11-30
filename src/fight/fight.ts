@@ -1,31 +1,38 @@
-// The fight itself (PLAN 1.6, SPEC 5): judging presses against notes, the hook-hold
-// meter, run ticks, jumps, landing and escaping. Pure: it never reads the clock or the
+// The fight itself (SPEC 5): judging presses against notes, the hook-hold meter, run
+// ticks, jumps, combo, landing and escaping. Pure: it never reads the clock or the
 // mouse itself. The scene feeds it presses (with audio times) and calls tick() each frame.
 
 import { TUNING, type Judgement } from '../tuning';
 import { beatAt, beatTime, judge, windowScale, type Timing } from '../core/clock';
 import { dist, type P } from '../core/geom';
-import { fishPosAt, noteStart, type Note } from './patterns';
+import { fishPosAt, noteEndBeat, noteStart, type Note } from './patterns';
 
 export interface FightEvent {
   kind: 'hit' | 'miss' | 'tick' | 'tickMiss' | 'jumpOk' | 'jumpMiss' | 'landed' | 'escaped';
   judgement?: Judgement;
+  net?: boolean;
   at: P;
 }
 
 interface NoteState {
   judged: boolean; // the head (tap / run start / jump) has been decided
   result?: Judgement;
-  ticksDone: number; // runs: beats already checked
+  ticksDone: number; // runs: half beats already checked
   ticksHit: number;
   pressedInWindow?: boolean; // jumps: a press landed inside the window
 }
 
+const TICK = 0.5; // runs are checked every half beat
+
 export class Fight {
   hold: number = TUNING.fight.hold.start;
   state: 'running' | 'landed' | 'escaped' = 'running';
+  combo = 0;
+  maxCombo = 0;
+  lastMissAt = -99; // audio time of the last miss (for the slack-line wobble)
   events: FightEvent[] = [];
   readonly states: NoteState[];
+  readonly lastBeat: number;
   private scale: number;
 
   constructor(
@@ -38,6 +45,7 @@ export class Fight {
   ) {
     this.states = notes.map(() => ({ judged: false, ticksDone: 0, ticksHit: 0 }));
     this.scale = windowScale(grade);
+    this.lastBeat = notes.length ? noteEndBeat(notes[notes.length - 1]) : 0;
   }
 
   /** Pattern-relative beat at an audio time (latency removed). */
@@ -52,6 +60,26 @@ export class Fight {
 
   fishAt(time: number): P {
     return fishPosAt(this.notes, this.beat(time), this.start);
+  }
+
+  /** 0..1: how far through the pattern the fight is. */
+  progress(time: number): number {
+    return Math.max(0, Math.min(1, this.beat(time) / Math.max(1, this.lastBeat)));
+  }
+
+  private ticksOf(n: Note): number {
+    return n.kind === 'run' ? Math.round((n.end - n.beat) / TICK) : 0;
+  }
+
+  private good(time: number): void {
+    this.combo++;
+    this.maxCombo = Math.max(this.maxCombo, this.combo);
+    void time;
+  }
+
+  private bad(time: number): void {
+    this.combo = 0;
+    this.lastMissAt = time;
   }
 
   /** A hit key went down at audio time `time` with the cursor at `cur`. */
@@ -73,23 +101,26 @@ export class Fight {
       if (err < -TUNING.timing.miss) return; // too early for anything: ignored
       if (err > TUNING.timing.good * this.scale) continue; // this one is already late
       const near = dist(cur, noteStart(n)) <= TUNING.fight.hitRadius;
-      const j = near ? judge(err, this.grade) : 'miss';
-      this.decide(i, j, noteStart(n));
+      this.decide(i, near ? judge(err, this.grade) : 'miss', noteStart(n), time);
       return;
     }
   }
 
-  private decide(i: number, j: Judgement, at: P): void {
+  private decide(i: number, j: Judgement, at: P, time: number): void {
     const s = this.states[i];
+    const n = this.notes[i];
     s.judged = true;
     s.result = j;
     const H = TUNING.fight.hold;
+    const net = n.kind === 'tap' && !!n.net;
     if (j === 'miss') {
       this.hold -= H.tapMiss;
-      this.events.push({ kind: 'miss', at });
+      this.bad(time);
+      this.events.push({ kind: 'miss', at, net });
     } else {
       this.hold = Math.min(H.start, this.hold + (j === 'perfect' ? H.perfect : H.good));
-      this.events.push({ kind: 'hit', judgement: j, at });
+      this.good(time);
+      this.events.push({ kind: 'hit', judgement: j, at, net });
     }
   }
 
@@ -112,23 +143,29 @@ export class Fight {
           s.judged = true;
           const bad = !!s.pressedInWindow;
           s.result = bad ? 'miss' : 'perfect';
-          if (bad) this.hold -= H.jumpMiss;
+          if (bad) {
+            this.hold -= H.jumpMiss;
+            this.bad(time);
+          } else this.good(time);
           this.events.push({ kind: bad ? 'jumpMiss' : 'jumpOk', at: { x: n.x, y: n.y } });
         }
         continue;
       }
-      if (!s.judged && t > nt + late) this.decide(i, 'miss', noteStart(n));
+      if (!s.judged && t > nt + late) this.decide(i, 'miss', noteStart(n), time);
       if (n.kind === 'run') {
-        // One tick on every whole beat after the head, through the end.
-        const total = n.end - n.beat;
-        while (s.ticksDone < total && t >= this.timeOf(n.beat + s.ticksDone + 1)) {
+        const total = this.ticksOf(n);
+        while (s.ticksDone < total && t >= this.timeOf(n.beat + (s.ticksDone + 1) * TICK)) {
           s.ticksDone++;
-          const fish = fishPosAt(this.notes, n.beat + s.ticksDone, this.start);
+          const fish = fishPosAt(this.notes, n.beat + s.ticksDone * TICK, this.start);
           const ok = held && dist(cur, fish) <= TUNING.fight.followRadius;
           if (ok) {
             s.ticksHit++;
             this.hold = Math.min(H.start, this.hold + H.tick);
-          } else this.hold -= H.tickMiss;
+            this.good(time);
+          } else {
+            this.hold -= H.tickMiss;
+            this.bad(time);
+          }
           this.events.push({ kind: ok ? 'tick' : 'tickMiss', at: fish });
         }
       }
@@ -146,7 +183,7 @@ export class Fight {
   }
 
   private done(): boolean {
-    return this.notes.every((n, i) => this.states[i].judged && (n.kind !== 'run' || this.states[i].ticksDone >= n.end - n.beat));
+    return this.notes.every((n, i) => this.states[i].judged && this.states[i].ticksDone >= this.ticksOf(n));
   }
 
   /** 0..100: how clean the fight was. */
@@ -157,10 +194,9 @@ export class Fight {
       const s = this.states[i];
       max += 1;
       got += s.result === 'perfect' ? 1 : s.result === 'good' ? 0.6 : 0;
-      if (n.kind === 'run') {
-        max += n.end - n.beat;
-        got += s.ticksHit;
-      }
+      const ticks = this.ticksOf(n);
+      max += ticks * 0.5;
+      got += s.ticksHit * 0.5;
     });
     return max ? Math.round((got / max) * 100) : 0;
   }

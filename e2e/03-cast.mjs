@@ -1,32 +1,34 @@
-// PLAN 1.9: casting on the beat lands tight; delivering off the beat lands wide and spooks the nearest fish.
+// Casting on the beat lays the fly down softly on target; tapping off the beat collapses
+// the cast in a heap and spooks the nearest fish.
 import { check, launch, open, sleep } from './lib.mjs';
 
 const b = await launch();
-async function cast(bot) {
+async function cast(bot, until) {
   const p = await open(b, `?scene=cast&bot=${bot}`);
-  for (let i = 0; i < 80; i++) {
-    await sleep(250);
-    const d = await p.evaluate(() => window.__game.river.debug());
-    if (d.landing) {
-      await p.close();
-      return d;
-    }
+  let d;
+  for (let i = 0; i < 100; i++) {
+    await sleep(200);
+    d = await p.evaluate(() => window.__game.river.debug());
+    if (until(d)) break;
   }
+  const errors = p.errors;
   await p.close();
-  return null;
+  return { d, errors };
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const on = await cast('castOnBeat');
-check(on && on.landing, 'on-beat bot delivers');
-check(on.landing.judgement !== 'miss' && on.landing.soft, `on-beat delivery is soft (${on.landing.judgement})`);
-check(dist(on.landing.point, on.landing.target) <= 14, `on-beat fly lands within the tight radius (${dist(on.landing.point, on.landing.target).toFixed(1)} px)`);
+const on = await cast('castOnBeat', (d) => !!d.landing);
+check(on.d.landing, 'on-beat bot lays the cast down');
+check(on.d.landing.judgement === 'perfect', `the final stroke was on the beat (${on.d.landing.judgement})`);
+check(dist(on.d.landing.point, on.d.landing.target) <= 12, `the fly lands on target (${dist(on.d.landing.point, on.d.landing.target).toFixed(1)} px off)`);
+check(on.d.mode === 'swing', 'the fly is in the water');
+check(!on.d.collapse, 'no collapse');
+check(on.errors.length === 0, 'no errors');
 
-const off = await cast('castOffBeat');
-check(off && off.landing, 'off-beat bot delivers');
-check(off.landing.judgement === 'miss' && !off.landing.soft, 'off-beat delivery slaps');
-check(off.mode === 'drift', 'it landed in the water');
-check(dist(off.landing.point, off.landing.target) > 14, `off-beat fly lands wide (${dist(off.landing.point, off.landing.target).toFixed(1)} px)`);
-const nearest = off.fishes.reduce((a, f) => (dist(f, off.landing.point) < dist(a, off.landing.point) ? f : a));
-check(nearest.spooked, 'the nearest fish is spooked');
+const off = await cast('castOffBeat', (d) => !!d.collapse);
+check(off.d.collapse, 'off-beat bot collapses the cast');
+check(!off.d.landing, 'the cast never lays down properly');
+const nearest = off.d.fishes.reduce((a, f) => (dist(f, off.d.collapse) < dist(a, off.d.collapse) ? f : a));
+check(nearest.wary, 'the nearest fish is spooked');
+check(off.d.mode === 'aim', 'back to aiming');
 await b.close();

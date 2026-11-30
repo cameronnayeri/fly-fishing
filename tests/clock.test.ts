@@ -42,9 +42,9 @@ describe('beat clock', () => {
   });
 
   it('judges windows, widened by fly grade up to the cap', () => {
-    expect(judge(0.03)).toBe('perfect');
-    expect(judge(-0.09)).toBe('good');
-    expect(judge(0.15)).toBe('miss');
+    expect(judge(TUNING.timing.perfect * 0.9)).toBe('perfect');
+    expect(judge(-TUNING.timing.good * 0.95)).toBe('good');
+    expect(judge(TUNING.timing.good * 1.5)).toBe('miss');
     expect(windowScale(0)).toBe(1);
     expect(windowScale(100)).toBeCloseTo(1 + TUNING.timing.gradeBonusCap);
     expect(windowScale(500)).toBeCloseTo(1 + TUNING.timing.gradeBonusCap);

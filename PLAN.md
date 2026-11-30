@@ -95,8 +95,46 @@ is to find out whether the three parts are fun together. Do not polish visuals i
 - [x] 1.18 A plain controls card on each scene (press H) and "For Cameron" notes in
       PROGRESS.md: what to try, which tuning numbers matter most, known rough spots.
 
-**GATE 1. Stop.** Cameron plays for 15 minutes. The question: does he want another fish?
-His notes decide whether Step 1 gets another pass or Step 2 starts.
+**GATE 1 (first pass, 2026-11-30).** Cameron played it. Notes: tying is not fun, needs to
+be clear and juicy with far fewer wraps; both halves of the fishing feel half baked; the
+fight is a little easy; give the river more of the screen. Step 1 gets a second pass.
+
+### 1E. Second pass (rebuild from Cameron's Gate 1 notes)
+
+The design for this pass is written up in PROGRESS.md ("Second pass design"). Where it
+differs from SPEC.md sections 3 to 5, the second pass design wins. SPEC.md itself has
+not been edited (see QUESTIONS.md).
+
+- [x] 2.1 Juice plumbing: particles, rings, floating words, screen shake in whole art
+      pixels, big text for stamps, hit sounds that fit the music, a fuller drum loop.
+      Done when: the pixel-grid test still passes with effects on screen.
+- [x] 2.2 Tying rebuilt around tension. Three-quarter view so circling is a real orbit;
+      hold to grip; ring = tight, inside = slack, outside = snap; material laid
+      continuously; drag-and-match tail; shrinking ring for hackle; timed whip finish;
+      snip; turning finale with a stamp.
+      Done when: a whole fly is under 20 circles (unit test), the angle counter is exact
+      from 6 to 120 mouse samples per turn and ignores jitter (unit tests), a careful
+      bot scores above 85 and a sloppy bot below 50 (browser test), and a sloppy fly
+      visibly looks worse than a careful one.
+- [x] 2.3 River layout zoomed so water is about two thirds of the screen, with current
+      streaks, falls foam and fish that face the current.
+      Done when: every holding spot and every generated note is inside the water (tests).
+- [x] 2.4 Cast rebuilt: one button, visible line loops, taps-needed shown at the target,
+      lays down by itself, collapses after two bad strokes.
+      Done when: an on-beat bot lands within the tight radius; an off-beat bot collapses
+      the cast and spooks the nearest fish (browser test); mashing does not work (unit test).
+- [x] 2.5 Working the fly: swing on a fixed line, strip on the beat, fish notice, trail
+      closer with interest, bolt from off-beat strips, strike between beats.
+      Done when: unit tests cover notice, follow closer, strike, spook and calm down, and
+      a bot goes cast -> strip -> hookset -> fight -> landed with no menu (browser test).
+- [x] 2.6 Fight rebuilt harder: eighth notes, half-beat run checks, two jumps for large
+      fish, tighter windows, reel-in arc ending in a net note, combo.
+      Done when: over 500 seeds per tempo every note is in the water and reachable and
+      the last note is the net (unit test); a perfect bot lands every size; an idle bot,
+      a late bot and a bot that aims wide all lose a large trout (unit + browser tests).
+
+**GATE 1 again. Stop.** Cameron plays for 15 minutes. The question: does he want another
+fish? His notes decide whether Step 1 gets another pass or Step 2 starts.
 
 ## Step 2: look lock (outline only, do not start, detailed after Gate 1)
 

@@ -3,6 +3,7 @@
 import { audio, audioRunning, now, toggleMute } from './core/audio';
 import { COLORS } from './core/colors';
 import { panel, rect, text, textC } from './core/draw';
+import { fx } from './core/fx';
 import { input } from './core/input';
 import { music } from './core/music';
 import { persist, save } from './core/save';
@@ -61,11 +62,17 @@ function frame(t: number): void {
   for (const p of input.peekGlobal()) {
     if (p.key === 'KeyH') showControls = !showControls;
     if (p.key === 'KeyM') toggleMute();
-    if (p.key === 'Escape' && scenes.current?.name !== 'menu') scenes.goto('menu');
+    if (p.key === 'Escape' && scenes.current?.name !== 'menu') {
+      fx.clear();
+      scenes.goto('menu');
+    }
   }
 
   const s = scenes.current!;
+  fx.update(dt);
   s.update(dt);
+  const shake = fx.offset();
+  screen.nudge(shake.x, shake.y);
 
   const view = s.view?.() ?? null;
   if (view) screen.renderer.render(view.scene, view.camera);

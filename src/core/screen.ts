@@ -17,6 +17,8 @@ export interface Screen {
   scale: number;
   /** Converts a mouse position on the page to internal pixels. */
   toInternal(clientX: number, clientY: number): { x: number; y: number };
+  /** Screen shake: shifts the picture by whole art pixels. */
+  nudge(dx: number, dy: number): void;
 }
 
 export function createScreen(root: HTMLElement): Screen {
@@ -45,6 +47,15 @@ export function createScreen(root: HTMLElement): Screen {
     toInternal(cx, cy) {
       const r = ui.getBoundingClientRect();
       return { x: ((cx - r.left) / r.width) * W, y: ((cy - r.top) / r.height) * H };
+    },
+    nudge(dx, dy) {
+      const dpr = window.devicePixelRatio || 1;
+      const k = screen.scale / dpr;
+      const tf = dx || dy ? `translate(${dx * k}px, ${dy * k}px)` : '';
+      if (gl.style.transform !== tf) {
+        gl.style.transform = tf;
+        ui.style.transform = tf;
+      }
     },
   };
 

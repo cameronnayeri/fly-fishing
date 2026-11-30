@@ -1,81 +1,69 @@
-// The fly grader (PLAN 1.14, SPEC 3). Pure. Scores 0..100 from proportions, evenness
-// and neatness, and names it with a one-word stamp.
-// Shank positions ("s") run from 0 at the bend to 1 at the eye.
+// The fly grader (SPEC 3). Pure. Scores 0..100 from what happened at each step and
+// names it with a one-word stamp. Every input is something the player saw happen.
 
 import { TUNING } from '../tuning';
 
 export interface TieRecord {
-  tailRatio: number | null; // tail length / shank length
-  thread: number[]; // base wraps
-  tailTie: number[]; // wraps that tied the tail in
-  body: number[]; // chenille turns
-  hackle: number[]; // hackle turns
-  finish: number[]; // whip finish turns
-  trimPx: number | null; // how far from the head the thread was snipped
+  thread: number; // 0..1 share of the thread base that was tight
+  tail: number | null; // tail length / shank length (1 is ideal)
+  lock: number; // 0..1 tightness of the wraps that tied the tail in
+  body: number; // 0..1 tightness of the body
+  hackle: number; // 0..1 tightness of the hackle
+  whipSpeed: number; // 0..1 how quickly the whip finish was done
+  whipTight: number; // 0..1 tightness of the whip finish
+  trim: number | null; // length of the thread tag left after the snip, in hook units
+  snaps: number; // times the thread snapped
+}
+
+export interface GradePart {
+  name: string;
+  score: number; // 0..1
+  word: string;
 }
 
 export interface GradeResult {
   score: number;
   stamp: string;
-  parts: { name: string; score: number; note: string }[];
+  parts: GradePart[];
 }
 
 const T = TUNING.tying;
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 
-function gaps(s: number[]): number[] {
-  const a = [...s].sort((x, y) => x - y);
-  return a.slice(1).map((v, i) => v - a[i]);
+export const emptyRecord = (): TieRecord => ({ thread: 0, tail: null, lock: 0, body: 0, hackle: 0, whipSpeed: 0, whipTight: 0, trim: null, snaps: 0 });
+
+/** Tail length score: full marks inside the "spot on" band, zero at tailZero. */
+export function tailScore(ratio: number | null): number {
+  if (ratio === null) return 0;
+  const err = Math.abs(ratio - 1);
+  return err <= T.tailSpot ? 1 : clamp01(1 - (err - T.tailSpot) / (T.tailZero - T.tailSpot));
 }
 
-const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+export function trimScore(tag: number | null): number {
+  if (tag === null) return 0;
+  return clamp01(1 - (tag - T.trimClose) / (T.trimFar - T.trimClose));
+}
+
+const word = (score: number, great: string, poor: string): string => (score >= 0.85 ? great : score >= 0.55 ? 'OK' : poor);
+
+export function partScores(r: TieRecord): GradePart[] {
+  const tail = tailScore(r.tail) * 0.75 + r.lock * 0.25;
+  const finish = (r.whipSpeed * 0.6 + r.whipTight * 0.4) * 0.5 + trimScore(r.trim) * 0.5;
+  return [
+    { name: 'THREAD', score: r.thread, word: word(r.thread, 'TIGHT', 'LOOSE') },
+    { name: 'TAIL', score: tail, word: word(tail, 'SPOT ON', r.tail !== null && r.tail > 1 ? 'LONG' : 'SHORT') },
+    { name: 'BODY', score: r.body, word: word(r.body, 'TIGHT', 'LUMPY') },
+    { name: 'HACKLE', score: r.hackle, word: word(r.hackle, 'EVEN', 'RAGGED') },
+    { name: 'FINISH', score: finish, word: word(finish, 'CRISP', 'SCRUFFY') },
+  ];
+}
+
+const WEIGHTS = [0.15, 0.2, 0.25, 0.25, 0.15];
 
 export function gradeFly(r: TieRecord): GradeResult {
-  // Tail: as long as the shank is ideal.
-  const tail = r.tailRatio === null ? 0 : clamp01(1 - Math.abs(r.tailRatio - T.tailRatio) / 0.6);
-
-  // Body: touching turns from the bend to just short of the eye.
-  let body = 0;
-  if (r.body.length >= 3) {
-    const g = gaps(r.body);
-    const err = mean(g.map((x) => Math.abs(x - T.chenilleWidth))) / T.chenilleWidth;
-    const lo = Math.min(...r.body);
-    const hi = Math.max(...r.body);
-    const cover = clamp01(1 - Math.max(0, lo - 0.08) * 5) * clamp01(1 - Math.abs(hi - T.bodyEnd) * 4);
-    body = clamp01(1 - err * 0.9) * cover;
-  }
-
-  // Hackle: open, evenly spaced turns, a sensible number of them.
-  let hackle = 0;
-  if (r.hackle.length >= 2) {
-    const g = gaps(r.hackle);
-    const m = mean(g);
-    const cv = m > 0 ? Math.sqrt(mean(g.map((x) => (x - m) ** 2))) / m : 1;
-    const [lo, hi] = T.hackleTurns;
-    const n = r.hackle.length;
-    const countOk = n < lo ? 1 - (lo - n) * 0.25 : n > hi ? 1 - (n - hi) * 0.15 : 1;
-    hackle = clamp01(1 - cv * 1.4) * clamp01(countOk);
-  }
-
-  // Neatness: nothing crowding the eye, tail tied in at the bend, a tidy whip finish.
-  const all = [...r.thread, ...r.tailTie, ...r.body, ...r.hackle, ...r.finish];
-  const crowd = all.filter((s) => s > T.eyeCrowd).length;
-  const tieOk = r.tailTie.length ? r.tailTie.filter((s) => s < 0.2).length / r.tailTie.length : 0;
-  const finOk = r.finish.length ? r.finish.filter((s) => s >= 0.78 && s <= T.eyeCrowd).length / r.finish.length : 0;
-  const neat = clamp01((tieOk * 0.4 + finOk * 0.6) - crowd * 0.12);
-
-  // Trim: snip close to the head.
-  const trim = r.trimPx === null ? 0 : clamp01(1 - (r.trimPx - 4) / 26);
-
-  const parts = [
-    { name: 'Tail', score: tail, note: r.tailRatio === null ? 'no tail' : r.tailRatio > T.tailRatio + 0.15 ? 'tail a bit long' : r.tailRatio < T.tailRatio - 0.15 ? 'tail a bit short' : 'tail length right' },
-    { name: 'Body', score: body, note: body > 0.8 ? 'even body' : 'lumpy body' },
-    { name: 'Hackle', score: hackle, note: hackle > 0.8 ? 'even hackle' : 'uneven hackle' },
-    { name: 'Head', score: neat, note: crowd ? 'crowded eye' : neat > 0.8 ? 'neat head' : 'messy head' },
-    { name: 'Trim', score: trim, note: trim > 0.8 ? 'clean trim' : 'long tag' },
-  ];
-  const w = [0.2, 0.3, 0.25, 0.15, 0.1];
-  const score = Math.round(100 * parts.reduce((s, p, i) => s + p.score * w[i], 0));
+  const parts = partScores(r);
+  const raw = 100 * parts.reduce((s, p, i) => s + p.score * WEIGHTS[i], 0) - r.snaps * T.snapPenalty;
+  const score = Math.round(Math.max(0, Math.min(100, raw)));
   return { score, stamp: stampFor(score), parts };
 }
 

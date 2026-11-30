@@ -8,10 +8,10 @@ async function tie(kind) {
   const p = await open(b, '?scene=tying');
   await p.evaluate((k) => window.__game.scenes.current.startBot(k), kind);
   let d;
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 240; i++) {
     await sleep(250);
     d = await p.evaluate(() => window.__game.scenes.current.debug());
-    if (d.result && d.botLeft === 0) break;
+    if (d.result && d.age > 1.5) break;
   }
   return { p, d };
 }
@@ -37,8 +37,8 @@ check((await p.evaluate(() => window.__game.river.debug().fly.id)) === fly.id, '
 // Catch a fish with it.
 await p.evaluate(() => window.__game.river.setBot('loop'));
 let r;
-for (let i = 0; i < 160; i++) {
-  await sleep(250);
+for (let i = 0; i < 400; i++) {
+  await sleep(100);
   r = await p.evaluate(() => window.__game.river.debug());
   if (r.mode === 'card') break;
 }

@@ -25,7 +25,7 @@ export class MenuScene implements Scene {
     { label: 'Catch log', note: () => `${save.catches.length} fish landed`, go: () => scenes.goto('log') },
     { label: 'Calibrate timing', note: () => (save.calibrated ? `offset ${Math.round(save.offset * 1000)} ms` : 'do this first'), go: () => scenes.goto('calibrate') },
     { label: 'Test: fight only', note: () => 'skip straight to a hooked fish', go: () => scenes.goto('fight', { size: 'large' }) },
-    { label: 'Test: cast only', note: () => 'river with a test fly', go: () => scenes.goto('cast') },
+    { label: 'Test: river only', note: () => 'cast and retrieve with a test fly', go: () => scenes.goto('cast') },
   ];
 
   enter(): void {

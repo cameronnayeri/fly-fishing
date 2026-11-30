@@ -157,6 +157,21 @@ export function drawText(
   }
 }
 
+/** Same font drawn with k x k blocks, for the few big moments (stamps, banners). */
+export function drawTextScaled(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, k: number): void {
+  ctx.fillStyle = color;
+  let cx = Math.round(x);
+  const cy = Math.round(y);
+  for (const ch of text) {
+    const g = GLYPHS[ch] ?? GLYPHS['?'];
+    for (let r = 0; r < g.rows.length; r++) {
+      const row = g.rows[r];
+      for (let c = 0; c < g.w; c++) if (row[c] === '#') ctx.fillRect(cx + c * k, cy + r * k, k, k);
+    }
+    cx += (g.w + 1) * k;
+  }
+}
+
 /** Word-wraps text to a max pixel width. Returns lines. */
 export function wrapText(text: string, maxW: number, small = false): string[] {
   const out: string[] = [];
