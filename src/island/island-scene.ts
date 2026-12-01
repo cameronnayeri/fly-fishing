@@ -36,6 +36,7 @@ import { tripleNotes } from '../lake/voice';
 import { beatPulse } from '../river/flow';
 import { TUNING, type Judgement } from '../tuning';
 import { AREAS, IslandWorld, mapPicture } from './island-world';
+import { KEEPER } from '../data/keeper';
 
 const T = TUNING.island;
 const B = TUNING.boat;
@@ -85,6 +86,10 @@ export class IslandScene implements Scene {
   lookDown = 0;
   /** True while a fight or a cast is under way: the music's tempo and arrangement stay put. */
   holdMusic = false;
+  /** Times the boat's speed from motor upgrades (the keeper's and his shelf's). */
+  paceBonus = 1;
+  /** Fish near the boat, in squares, shown on the corner map (the keeper's list of places). */
+  finder: P[] = [];
   private map: HTMLCanvasElement | null = null;
   private boat: Boat = makeBoat({ x: 0, y: 0 }, 0); // in boat space
   private scale: number = T.worldScale;
@@ -351,7 +356,7 @@ export class IslandScene implements Scene {
 
   /** The boat speed setting right now: it climbs as the boost builds (x1.5 up to x2.5 at full boost). */
   private paceNow(): number {
-    return this.pace * (1 + (T.boostPace - 1) * this.boostAmount());
+    return this.pace * this.paceBonus * (1 + (T.boostPace - 1) * this.boostAmount());
   }
 
   /** Steps the boat speed down or up a notch (TUNING.island.boatSpeeds). */
@@ -448,6 +453,24 @@ export class IslandScene implements Scene {
   /** The browser tests' boost bot (?bot=boost), when the fishing is running the island. */
   runBot(t: number): void {
     if (this.bot) this.botStep(t);
+  }
+
+  /** Which square (as a fraction) a boat-space point is over. */
+  squareOf(p: P): P {
+    return { x: p.x / this.scale / SQUARE, y: p.y / this.scale / SQUARE };
+  }
+
+  /** The island chart for the map screen: the picture, where you are, the lighthouse, the area names. */
+  chart(): { picture: HTMLCanvasElement; size: number; boat: P; keeper: P; areas: { name: string; x: number; y: number }[] } {
+    this.map ??= mapPicture();
+    const name = (s: string): string => s.charAt(0) + s.slice(1).toLowerCase();
+    return {
+      picture: this.map,
+      size: SIZE,
+      boat: this.squareOf(this.boat.pos),
+      keeper: { x: KEEPER.gx + 0.5, y: KEEPER.gy + 0.5 },
+      areas: MARKS.filter((m) => m.type === 'area' && m.area).map((m) => ({ name: name(AREA_NAMES[m.area!]), x: m.x, y: m.y })),
+    };
   }
 
   /** Puts the boat at a boat-space point on the water there, facing `heading` (testing). */
@@ -903,6 +926,8 @@ export class IslandScene implements Scene {
     const f = forward(this.boat);
     rect(c, Math.round(bx + f.x * 3) - 1, Math.round(by + f.y * 3) - 1, 2, 2, COLORS.text);
     frame(c, Math.round(bx) - 2, Math.round(by) - 2, 5, 5, COLORS.miss);
+    for (const f of this.finder) rect(c, Math.round(x0 + (f.x / SIZE) * m), Math.round(y0 + (f.y / SIZE) * m), 1, 1, COLORS.perfect);
+    rect(c, Math.round(x0 + ((KEEPER.gx + 0.5) / SIZE) * m) - 1, Math.round(y0 + ((KEEPER.gy + 0.5) / SIZE) * m) - 1, 2, 2, COLORS.accent);
 
     text(c, AREA_NAMES[this.area], emb ? 6 : 8, emb ? 38 : 8, COLORS.accent);
     if (this.landmark) text(c, this.landmark, emb ? 6 : 8, emb ? 48 : 18, COLORS.text);

@@ -96,7 +96,7 @@ function step(t: number): void {
   for (const p of input.peekGlobal()) {
     if (p.key === 'KeyH') showControls = !showControls;
     if (p.key === 'KeyM') toggleMute();
-    if (p.key === 'Escape' && scenes.current?.name !== 'menu') {
+    if (p.key === 'Escape' && scenes.current?.name !== 'menu' && !scenes.current?.wantsEscape?.()) {
       fx.clear();
       scenes.goto('menu');
     }

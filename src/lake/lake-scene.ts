@@ -44,6 +44,9 @@ import { place, usePlace } from './place';
 import type { IslandScene } from '../island/island-scene';
 import { AREA_POOLS, islandSpots, type IsleSpot } from '../island/island-fish';
 import { type Spot } from '../data/lake';
+import { PackUI } from '../scenes/pack-ui';
+import { lampScale, owns, pack, persistPack, speedBonus, stow } from './pack';
+import { KEEPER } from '../data/keeper';
 
 type Mode = 'drive' | 'cast' | 'shoot' | 'fish' | 'strike' | 'mini' | 'fight' | 'fling' | 'card';
 
@@ -122,9 +125,19 @@ export class LakeScene implements Scene {
 
   private world: LakeWorld;
 
+  // The fish book, map and tackle box (TAB), and the lighthouse keeper (F, on the island).
+  private ui: PackUI;
+
   constructor(isle: IslandScene | null = null) {
     this.isle = isle;
     this.world = new LakeWorld(!!isle);
+    this.ui = new PackUI({
+      island: !!isle,
+      night: () => this.night,
+      lure: () => this.lure.key,
+      setLure: (key) => this.pickLure(lureByKey(key), now()),
+      chart: isle ? () => isle.chart() : undefined,
+    });
     if (isle) {
       this.name = 'island';
       this.controls = [
@@ -132,6 +145,8 @@ export class LakeScene implements Scene {
         'Camera: drag with the RIGHT mouse button, or Q / E',
         ...this.controls.filter((k) => !k.startsWith('1 2 3 4') && !k.startsWith('Ramps') && !k.startsWith('In the air') && !k.startsWith('SHIFT') && !k.startsWith('  TRIPLE') && !k.startsWith('  SLING') && !k.startsWith('W / S') && !k.startsWith('A / D')),
         'L  next lure (each helps in the fight)',
+        'TAB  fish book, map, tackle box',
+        'F  tie up at the lighthouse (east of the start)',
       ];
     }
   }
@@ -279,6 +294,10 @@ export class LakeScene implements Scene {
     return this.view3d();
   }
 
+  wantsEscape(): boolean {
+    return this.ui.isOpen;
+  }
+
   /** On the island, the island draws the frame (with this scene's boat and fish inside it). */
   render(renderer: THREE.WebGLRenderer): boolean {
     return this.isle ? this.isle.render(renderer) : false;
@@ -320,6 +339,9 @@ export class LakeScene implements Scene {
     this.camYaw = this.boat.heading;
     this.rootY = isle.height;
     this.liftY = 0;
+    isle.paceBonus = speedBonus(pack);
+    // only the lures you have found (the lake has all four)
+    if (!owns(pack, this.lure.key)) this.lure = LURES[0];
   }
 
   enter(params: Params): void {
@@ -582,23 +604,34 @@ export class LakeScene implements Scene {
     const events = input.drain();
     this.events = events;
     const presses = events.filter((p) => p.type === 'down');
+    // The book, the map, the tackle box and the keeper pause everything else.
+    if (this.ui.isOpen) {
+      this.ui.update(events);
+      if (this.isle) this.isle.paceBonus = speedBonus(pack);
+      this.updateCamera(dt);
+      this.syncWorld(t, dt);
+      return;
+    }
+    if (this.mode === 'drive' || this.mode === 'fish') {
+      if (presses.some((p) => p.key === 'Tab')) {
+        this.ui.openTab();
+        return;
+      }
+      if (this.isle && this.mode === 'drive' && this.nearKeeper() && presses.some((p) => p.key === 'KeyF')) {
+        this.boat.speed = 0;
+        this.ui.openKeeper();
+        return;
+      }
+    }
     // 1 to 4 picks a lure, any time you are not in a fight.
     if (this.isle) this.isle.viewKeys(events, dt); // effects, pixels and the camera, any time
     if (this.mode === 'drive' || this.mode === 'fish' || this.mode === 'cast') {
       for (const p of presses) {
         // (on the island 1 to 8 jump to an area, so L steps through the lures instead)
-        const i = this.isle ? (p.key === 'KeyL' ? (LURES.indexOf(this.lure) + 1) % LURES.length : -1) : ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(p.key);
+        const mine = LURES.filter((l) => !this.isle || owns(pack, l.key));
+        const i = this.isle ? (p.key === 'KeyL' ? LURES.indexOf(mine[(mine.indexOf(this.lure) + 1) % mine.length]) : -1) : ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(p.key);
         if (i < 0 || LURES[i] === this.lure) continue;
-        this.lure = LURES[i];
-        try {
-          window.localStorage.setItem('pond.lure', this.lure.key);
-        } catch {
-          // no storage: it lasts until you leave
-        }
-        sfx.click();
-        const at = this.headPos();
-        fx.word(at.x, at.y - 14, this.lure.name.toUpperCase(), this.lure.color, { big: true, dur: 0.6 });
-        this.say(`${this.lure.name}: ${this.lure.help}.`, t, 2.5);
+        this.pickLure(LURES[i], t);
       }
     }
 
@@ -697,6 +730,29 @@ export class LakeScene implements Scene {
     const reach = hit ? clamp(d, TUNING.pond.minLine, cap) : cap;
     this.target = { x: this.boat.pos.x + u.x * reach, y: this.boat.pos.y + u.y * reach };
     this.targetOk = place.inWater(this.target, 3);
+  }
+
+  /** Puts a lure on the line (remembered), with its name on screen. */
+  private pickLure(l: Lure, t: number): void {
+    if (l === this.lure) return;
+    this.lure = l;
+    try {
+      window.localStorage.setItem('pond.lure', this.lure.key);
+    } catch {
+      // no storage: it lasts until you leave
+    }
+    sfx.click();
+    const at = this.headPos();
+    fx.word(at.x, at.y - 14, this.lure.name.toUpperCase(), this.lure.color, { big: true, dur: 0.6 });
+    this.say(`${this.lure.name}: ${this.lure.help}.`, t, 2.5);
+  }
+
+  /** Close enough to the lighthouse to tie up, on the sea, going slowly. */
+  private nearKeeper(): boolean {
+    const isle = this.isle;
+    if (!isle || this.rootY > 1) return false;
+    const sq = isle.squareOf(this.boat.pos);
+    return Math.hypot(sq.x - (KEEPER.gx + 0.5), sq.y - (KEEPER.gy + 0.5)) <= KEEPER.talk && Math.abs(this.boat.speed) < 90;
   }
 
   /** Driving on the island: the island drives (waterfalls, throws, the dials); this casts. */
@@ -1715,6 +1771,11 @@ export class LakeScene implements Scene {
     const fresh = !pond.catches.some((c) => c.species === h.sp.key);
     pond.catches.push({ species: h.sp.key, cm: h.cm, accuracy, combo, at: Date.now() });
     persistPond();
+    // and into the cooler, to sell to the keeper, if there is room
+    if (this.isle) {
+      if (stow(pack, h.sp.key, h.cm)) persistPack();
+      else this.say('The cooler is full. The lighthouse keeper buys fish.', t, 3);
+    }
     this.card = { at: 0, landed: true, sp: h.sp, cm: h.cm, accuracy, combo, fresh, quick };
     this.fling = { from: new THREE.Vector3(h.pos.x, h.height, h.pos.y), at: t, dur: quick ? 0.45 : 60 / music.timing.bpm };
     this.last = { species: h.sp.key, quick, landed: true };
@@ -1974,7 +2035,8 @@ export class LakeScene implements Scene {
       sh.visible = f.state !== 'gone' && f.state !== 'hooked' && (!this.isle || (Math.abs((f.level ?? 0) - this.rootY) < 1 && dist(f.pos, this.boat.pos) < 4000));
       // At night a shadow is only plain to see in the lantern's light; beyond it, it fades into the water.
       const n = nightness(this.phase);
-      const out = clamp((dist(f.pos, this.boat.pos) - TUNING.day.lampRadius * 0.75) / (TUNING.day.lampRadius * 0.5), 0, 1);
+      const lamp = TUNING.day.lampRadius * (this.isle ? lampScale(pack) : 1);
+      const out = clamp((dist(f.pos, this.boat.pos) - lamp * 0.75) / (lamp * 0.5), 0, 1);
       const mat = (sh.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       mat.color.set(SHADOW_DAY).lerp(SHADOW_NIGHT, n).lerp((w.water.material as THREE.MeshBasicMaterial).color, n * out * 0.88);
       sh.position.set(f.pos.x, 0.3, f.pos.y);
@@ -2075,6 +2137,9 @@ export class LakeScene implements Scene {
     this.tintAmt += clamp(tintTo - this.tintAmt, -2.5 * dt, 2.5 * dt);
     w.setTime(nightness(this.phase), glow(this.phase), ROUND_WATER[Math.max(1, this.act)], this.tintAmt, this.boat.pos, w.camera.position);
     if (this.isle) {
+      w.lampPool.scale.setScalar(lampScale(pack));
+      // the keeper's list of places: fish near you on the corner map
+      this.isle.finder = owns(pack, 'finder') ? this.fishes.filter((f) => f.state !== 'gone' && dist(f.pos, this.boat.pos) < 3000 && Math.abs((f.level ?? 0) - this.rootY) < 1).map((f) => this.isle!.squareOf(f.pos)) : [];
       this.isle.setDaylight(nightness(this.phase), glow(this.phase));
       w.tintLamp(new THREE.Color(this.isle.waterColour));
     }
@@ -2161,6 +2226,11 @@ export class LakeScene implements Scene {
   }
 
   draw(c: Ctx): void {
+    if (this.ui.isOpen) {
+      this.ui.draw(c);
+      cursor(c, input.x, input.y);
+      return;
+    }
     const t = now();
     const phase = this.beatNow - Math.floor(this.beatNow);
     const overhead = this.over > 0.5;
@@ -2306,7 +2376,11 @@ export class LakeScene implements Scene {
       text(c, `LOG ${seen} / ${POND_ORDER.length}`, 6, 6, COLORS.text);
       rect(c, 6, 18, 5, 5, this.lure.color);
       text(c, `${this.lure.name.toUpperCase()}  ${this.lure.help}`, 14, 17, COLORS.text);
-      text(c, this.isle ? 'L: next lure' : '1 2 3 4: lures', 14, 26, COLORS.dim);
+      text(c, this.isle ? 'L: next lure   TAB: book, map, tackle' : '1 2 3 4: lures   TAB: book', 14, 26, COLORS.dim);
+      if (this.isle && this.mode === 'drive' && this.nearKeeper()) {
+        panel(c, W / 2 - 80, 58, 160, 15);
+        textC(c, 'F  tie up at the lighthouse', W / 2, 62, COLORS.accent);
+      }
       // The clock: sun or moon, the part of the day, and the time.
       const part = partOf(this.phase);
       const isUp = part === 'day' || part === 'dawn';
@@ -2524,6 +2598,11 @@ export class LakeScene implements Scene {
       lastJump: this.lastJump,
       inLagoon: !this.isle && inLagoon(this.boat.pos),
       level: this.rootY,
+      ui: this.ui.open,
+      coins: pack.coins,
+      owned: [...pack.owned],
+      cooler: pack.cooler.length,
+      nearKeeper: this.nearKeeper(),
       spots: this.spots.length,
       last: this.last,
       height: this.hooked?.height ?? 0,

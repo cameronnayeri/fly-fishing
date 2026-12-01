@@ -18,6 +18,8 @@ export interface Scene {
   view?(): { scene: THREE.Scene; camera: THREE.Camera } | null;
   /** Draws its own 3D view (for effects); used instead of view() when present and it returns true. */
   render?(renderer: THREE.WebGLRenderer): boolean;
+  /** True while ESC means something inside the scene (closing a screen), not back to the menu. */
+  wantsEscape?(): boolean;
 }
 
 class SceneManager {

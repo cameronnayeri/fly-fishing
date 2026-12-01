@@ -33,6 +33,14 @@ export const AREA_POOLS: Record<number, { day: Record<string, number>; night: Re
   8: { day: { cloudfin: 4, skykoi: 2, halcyon: 1 }, night: { cloudfin: 3, skykoi: 1, halcyon: 2 } },
 };
 
+/** The areas' names as the book and the map say them. */
+export const AREA_TITLES = ['The open sea', 'Turquoise Cove', 'Red Canyon', 'Glow Gorge and the caves', 'Frog Swamp', 'Valley Town', 'Blue Falls', 'The Mountain', 'Sky Island'];
+
+/** Which island areas a fish lives in. */
+export function areasOf(key: string): number[] {
+  return Object.entries(AREA_POOLS).filter(([, p]) => key in p.day || key in p.night).map(([a]) => Number(a));
+}
+
 const PER_AREA = 34; // spots in each area (fewer where there is not that much water)
 const PER_SEA = 24;
 const GAP = 7; // squares between spots

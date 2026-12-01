@@ -42,19 +42,6 @@ export interface PondSpecies {
   nightOnly?: boolean; // only about after dark
 }
 
-/** Where each fish lives, for the fish book (lake fish live in the lake). */
-export const WHERE: Record<string, string> = {
-  sergeant: 'Turquoise Cove', bonefish: 'Turquoise Cove', glassray: 'Turquoise Cove',
-  chub: 'Red Canyon', rainbow: 'Red Canyon', boulderback: 'Red Canyon', emberfin: 'Red Canyon',
-  cavefish: 'Glow Gorge and the caves', glowEel: 'Glow Gorge and the caves', lumenmoth: 'Glow Gorge and the caves',
-  mudminnow: 'Frog Swamp', gar: 'Frog Swamp', lilyback: 'Frog Swamp', bogwump: 'Frog Swamp, and the lake',
-  goldfish: 'Valley Town', koi: 'Valley Town', bellringer: 'Valley Town',
-  dace: 'Blue Falls', steelhead: 'Blue Falls', spraywing: 'Blue Falls',
-  sculpin: 'The Mountain', char: 'The Mountain', frostjaw: 'The summit lake',
-  cloudfin: 'Sky Island', skykoi: 'Sky Island', halcyon: 'Sky Island',
-  mackerel: 'The open sea', bluefin: 'The open sea',
-};
-
 /** The shape of an ordinary fish's little fight. A big one, or one that teaches jumps, gets a bar more with a jump in it. */
 export function miniCfg(sp: PondSpecies, big: boolean): PatternCfg {
   const long = big || !!sp.alwaysJumps;

@@ -16,6 +16,7 @@ import type { P } from '../core/geom';
 import { H, W } from '../core/screen';
 import { AREA, BOT, HGT, isWaterCode, MARKS, SIZE, SQUARE, STEP, TERR, TOP, TOPT, WORLD } from '../data/island';
 import { TUNING } from '../tuning';
+import { KEEPER } from '../data/keeper';
 import { fancyWater, fxTime, Post, SkyDome } from './island-fx';
 
 const T = TUNING.island;
@@ -385,6 +386,18 @@ export class IslandWorld {
       this.land.add(m);
       return m;
     };
+    // The lighthouse on the point east of the start, where the keeper lives (data/keeper.ts).
+    {
+      const p = at(KEEPER.gx + 0.5, KEEPER.gy + 0.5);
+      put(new THREE.CylinderGeometry(26, 34, 40, 10).translate(0, 20, 0), '#d8d2c4', p); // the stone base
+      for (let i = 0; i < 5; i++) put(new THREE.CylinderGeometry(19 - i * 1.6, 20.5 - i * 1.6, 44, 10).translate(0, 62 + i * 44, 0), i % 2 ? '#c8402f' : '#f4efe6', p);
+      put(new THREE.CylinderGeometry(24, 24, 4, 10).translate(0, 282, 0), '#2f3436', p); // the gallery
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 20, 8).translate(0, 294, 0), new THREE.MeshBasicMaterial({ color: '#ffe8a0' }));
+      lamp.position.copy(p);
+      this.land.add(lamp);
+      put(new THREE.ConeGeometry(16, 18, 8).translate(0, 313, 0), '#2f3436', p);
+      put(new THREE.BoxGeometry(70, 6, 18).translate(-40, 2, 30), '#8a6a48', p); // a jetty
+    }
     // houses: white walls, red roofs (instanced: there are a lot)
     const houses = MARKS.filter((m) => m.type === 'house');
     if (houses.length) {
