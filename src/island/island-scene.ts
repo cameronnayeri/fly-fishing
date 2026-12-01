@@ -39,8 +39,25 @@ import { AREAS, IslandWorld, mapPicture } from './island-world';
 const T = TUNING.island;
 const B = TUNING.boat;
 // Remembered in this browser. (New names: x1 on Crescent Mountain is what x0.25 was on the first island.)
-const SCALE_KEY = 'pond.island2.scale';
-const PACE_KEY = 'pond.island2.pace';
+const SCALE_KEY = 'pond.island3.scale'; // (new names in December so the new defaults show)
+const PACE_KEY = 'pond.island3.pace';
+const FX_KEY = 'pond.island2.fx'; // effects on or off
+const PIXEL_KEY = 'pond.island2.pixel'; // pixel size with effects on
+const C = TUNING.islandCam;
+const remember = (key: string, v: string): void => {
+  try {
+    localStorage.setItem(key, v);
+  } catch {
+    // no storage here; it is just not remembered
+  }
+};
+const recall = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
 const JCOLOR: Record<Judgement, string> = { perfect: COLORS.perfect, good: COLORS.good, miss: COLORS.miss };
 const shake = (amp: number, dur?: number): void => fx.shake(Math.round(amp * TUNING.juice.amount), dur);
 const SAY: Record<BoostMode, string> = {
@@ -50,7 +67,7 @@ const SAY: Record<BoostMode, string> = {
 
 export class IslandScene implements Scene {
   name = 'island';
-  controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  boost, on the beat', 'B  switch boost (triple / sling)', 'Drive into a waterfall to climb it', '- / =  world smaller / bigger', ', / .  boat slower / faster', '1 to 8  jump to an area', 'V  high view (look around the world)', 'R  back to the start'];
+  controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  boost, on the beat', 'B  switch boost (triple / sling)', 'Drive into a waterfall to climb it', '- / =  world smaller / bigger', ', / .  boat slower / faster', '1 to 8  jump to an area', 'V  high view (look around the world)', 'G  effects on / off (shadows, glow, pixels)', 'P  pixel size (with effects on)', 'Camera: drag the mouse, or Q / E', 'Mouse wheel or [ ]  camera closer / further', 'C  camera back to normal', 'R  back to the start'];
   private world: IslandWorld | null = null;
   private map: HTMLCanvasElement | null = null;
   private boat: Boat = makeBoat({ x: 0, y: 0 }, 0); // in boat space
@@ -67,6 +84,15 @@ export class IslandScene implements Scene {
   private landmark: string | null = null;
   private flights = 0; // for the tests
   private high = false; // V: a view from high above, to see the whole world
+  private fx = true; // G: shadows, sky, moving water, glow
+  private fxFlash = 0;
+  private pixel = TUNING.islandFx.pixelSize as number; // P: screen pixels per world pixel, with effects on
+  // Camera controls (drag, Q/E, wheel, [ ], C resets), on top of the usual follow camera.
+  private camYaw = 0; // radians round the boat from straight behind
+  private camTiltBy = 0; // radians higher (or lower) than usual
+  private camZoom = 1; // times the usual distance
+  private dragFrom: { x: number; y: number } | null = null;
+  private camFlash = 0;
   private pitch = 0; // how far the camera tips up toward something big ahead (radians)
   private look3 = { sky: new THREE.Color(AREAS[1].sky), fog: new THREE.Color(AREAS[1].fog), near: AREAS[1].near, far: AREAS[1].far, light: AREAS[1].light };
   private cam = new THREE.Vector3();
@@ -111,7 +137,8 @@ export class IslandScene implements Scene {
   // the sounds and the feel of the throttle are all unchanged; it just covers more water.
   private collide: Collide = (p, r) => {
     const from = this.toWorld(this.boat.pos);
-    const to = this.toWorld({ x: this.boat.pos.x + (p.x - this.boat.pos.x) * this.pace, y: this.boat.pos.y + (p.y - this.boat.pos.y) * this.pace });
+    const k = this.paceNow();
+    const to = this.toWorld({ x: this.boat.pos.x + (p.x - this.boat.pos.x) * k, y: this.boat.pos.y + (p.y - this.boat.pos.y) * k });
     // In short steps, so a fast boat on a small world cannot skip through a thin dock.
     const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 50));
     let res = { pos: from, hit: false, n: { x: 0, y: 0 } };
@@ -150,6 +177,19 @@ export class IslandScene implements Scene {
     if (at.length === 2 && at.every((v) => Number.isFinite(v))) this.boat.pos = this.fromWorld({ x: (at[0] + 0.5) * SQUARE, y: (at[1] + 0.5) * SQUARE });
     if (Number.isFinite(Number(params.face)) && params.face !== undefined) this.boat.heading = (Number(params.face) * Math.PI) / 180;
     this.high = params.view === 'high';
+    let fx: string | null = params.fx ?? null;
+    if (fx === null) {
+      try {
+        fx = localStorage.getItem(FX_KEY);
+      } catch {
+        fx = null;
+      }
+    }
+    this.fx = fx !== '0';
+    this.world.setEffects(this.fx);
+    const px = Number(params.pixel ?? recall(PIXEL_KEY));
+    if ((TUNING.islandFx.pixelSizes as readonly number[]).includes(px)) this.pixel = px;
+    this.world.setPixel(this.pixel);
     this.flights = 0;
     this.triple = new TripleBoost(music.timing, save.offset);
     this.sling = new SlingBoost(music.timing, save.offset);
@@ -171,6 +211,7 @@ export class IslandScene implements Scene {
 
   exit(): void {
     music.stop();
+    this.world?.leave();
     input.botDriving = false;
   }
 
@@ -282,6 +323,16 @@ export class IslandScene implements Scene {
     this.placeCamera(1);
   }
 
+  /** How far over its top normal speed the boost has the boat, 0 to 1. */
+  private boostAmount(): number {
+    return Math.max(0, Math.min(1, (this.boat.speed - B.maxSpeed) / (topSpeed(B.boostLevels) - B.maxSpeed)));
+  }
+
+  /** The boat speed setting right now: it climbs as the boost builds (x1.5 up to x2.5 at full boost). */
+  private paceNow(): number {
+    return this.pace * (1 + (T.boostPace - 1) * this.boostAmount());
+  }
+
   /** Steps the boat speed down or up a notch (TUNING.island.boatSpeeds). */
   private repace(dir: number): void {
     const steps = T.boatSpeeds as readonly number[];
@@ -312,6 +363,26 @@ export class IslandScene implements Scene {
       if (p.key === 'Equal' || p.key === 'NumpadAdd' || p.key === 'BracketRight') this.resize(1);
       if (/^Digit[1-8]$/.test(p.key)) this.jumpTo(Number(p.key.slice(5)));
       if (p.key === 'KeyV') this.high = !this.high;
+      if (p.key === 'KeyG') {
+        this.fx = !this.fx;
+        this.world!.setEffects(this.fx);
+        this.fxFlash = 2;
+        remember(FX_KEY, this.fx ? '1' : '0');
+      }
+      if (p.key === 'KeyP') {
+        const sizes = TUNING.islandFx.pixelSizes as readonly number[];
+        this.pixel = sizes[(sizes.indexOf(this.pixel) + 1) % sizes.length];
+        this.world!.setPixel(this.pixel);
+        this.fxFlash = 2;
+        remember(PIXEL_KEY, String(this.pixel));
+      }
+      if (p.key === 'BracketLeft') this.zoomBy(-1);
+      if (p.key === 'BracketRight') this.zoomBy(1);
+      if (p.key === 'KeyC') {
+        this.camYaw = this.camTiltBy = 0;
+        this.camZoom = 1;
+        this.camFlash = 1.5;
+      }
       if (p.key === 'Comma') this.repace(-1);
       if (p.key === 'Period') this.repace(1);
       if (p.key === 'KeyB') {
@@ -329,6 +400,9 @@ export class IslandScene implements Scene {
     }
     this.flash = Math.max(0, this.flash - dt);
     this.paceFlash = Math.max(0, this.paceFlash - dt);
+    this.fxFlash = Math.max(0, this.fxFlash - dt);
+    this.camFlash = Math.max(0, this.camFlash - dt);
+    this.steerCamera(dt);
     this.hintFor = Math.max(0, this.hintFor - dt);
     const throttle = (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (input.isDown('KeyS', 'ArrowDown') ? 1 : 0);
     const steer = (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) - (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
@@ -462,6 +536,33 @@ export class IslandScene implements Scene {
     this.world!.setLook(L.sky, L.fog, L.near * this.scale, L.far * this.scale, L.light);
   }
 
+  /** Notches the camera closer (-1) or further (+1). */
+  private zoomBy(n: number): void {
+    this.camZoom = Math.max(C.zoomMin, Math.min(C.zoomMax, this.camZoom * Math.pow(C.zoomStep, n)));
+    this.camFlash = 1.5;
+  }
+
+  /** Camera controls: drag the mouse to swing round and tip, Q/E to swing, the wheel to zoom. */
+  private steerCamera(dt: number): void {
+    const swing = (input.isDown('KeyE') ? 1 : 0) - (input.isDown('KeyQ') ? 1 : 0);
+    if (swing) {
+      this.camYaw += swing * C.swingSpeed * dt;
+      this.camFlash = 1.5;
+    }
+    const dragging = input.isDown('Mouse0', 'Mouse2');
+    if (dragging && this.dragFrom) {
+      this.camYaw -= (input.x - this.dragFrom.x) * C.dragSwing;
+      this.camTiltBy += (input.y - this.dragFrom.y) * C.dragTilt;
+      if (input.x !== this.dragFrom.x || input.y !== this.dragFrom.y) this.camFlash = 1.5;
+    }
+    this.dragFrom = dragging ? { x: input.x, y: input.y } : null;
+    this.camTiltBy = Math.max(C.tiltMin, Math.min(C.tiltMax, this.camTiltBy));
+    while (this.camYaw > Math.PI) this.camYaw -= Math.PI * 2;
+    while (this.camYaw < -Math.PI) this.camYaw += Math.PI * 2;
+    const wheel = input.drainWheel(); // about 100 a notch on a mouse; small and many on a trackpad
+    if (wheel) this.zoomBy(wheel / 100);
+  }
+
   private placeCamera(dt: number): void {
     const w = this.world!;
     const s = this.scale;
@@ -470,11 +571,16 @@ export class IslandScene implements Scene {
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
     this.camHeading += d * Math.min(1, dt * 4);
-    const f = { x: Math.cos(this.camHeading), y: Math.sin(this.camHeading) };
+    const f = { x: Math.cos(this.camHeading + this.camYaw), y: Math.sin(this.camHeading + this.camYaw) };
     const p = this.boat.pos;
     const air = !!this.flight;
-    const back = this.high ? 5200 * s : T.camBack * (air ? 2.2 : 1);
-    const up = this.high ? 3600 * s : T.camUp * (air ? 1.6 : 1);
+    // the usual spot behind and above, then swung, tipped and zoomed by the camera controls
+    const back0 = this.high ? 5200 * s : T.camBack * (air ? 2.2 : 1);
+    const up0 = this.high ? 3600 * s : T.camUp * (air ? 1.6 : 1);
+    const dist = Math.hypot(back0, up0) * this.camZoom;
+    const elev = Math.max(0.05, Math.min(1.45, Math.atan2(up0, back0) + this.camTiltBy));
+    const back = dist * Math.cos(elev);
+    const up = dist * Math.sin(elev);
     const head = new THREE.Vector3(p.x, this.y + 30, p.y);
     // Pull in where rock is between the boat and where the camera wants to be (cliffs, cave roofs).
     const clearTo = (want: THREE.Vector3): THREE.Vector3 => {
@@ -658,12 +764,23 @@ export class IslandScene implements Scene {
     textR(c, `square ${gx},${gy}  height ${Math.round(this.yw() / STEP)}`, 474, 8, COLORS.dim);
     const size = `world size x${this.scale}`;
     textR(c, this.flash > 0 ? `${size}   - smaller   = bigger` : size, 474, 18, this.flash > 0 ? COLORS.accent : COLORS.dim);
-    const pace = `boat speed x${this.pace}`;
+    const live = this.paceNow();
+    const pace = `boat speed x${this.pace}${live > this.pace + 0.05 ? `  (x${live.toFixed(1)} boosting)` : ''}`;
     textR(c, this.paceFlash > 0 ? `${pace}   , slower   . faster` : pace, 474, 28, this.paceFlash > 0 ? COLORS.accent : COLORS.dim);
     const streak = this.boostMode === 'triple' ? this.triple.streak : this.sling.streak;
     textR(c, `boost: ${this.boostMode}${streak > 1 ? '  x' + streak : ''}   B switches`, 474, 38, COLORS.dim);
+    textR(c, `effects ${this.fx ? 'on   pixels x' + this.pixel : 'off'}${this.fxFlash > 0 ? '   G, P switch' : ''}`, 474, 48, this.fxFlash > 0 ? COLORS.accent : COLORS.dim);
+    if (this.camFlash > 0 || this.camYaw || this.camTiltBy || this.camZoom !== 1) {
+      textR(c, `camera moved${this.camFlash > 0 ? '   C puts it back' : ''}`, 474, 58, this.camFlash > 0 ? COLORS.accent : COLORS.dim);
+    }
     if (this.hintFor > 0) textC(c, this.hint, (W + T.mapSize + 12) / 2, H - 22, COLORS.text); // centred beside the corner map
     fx.draw(c);
+  }
+
+  render(renderer: THREE.WebGLRenderer): boolean {
+    if (!this.world) return false;
+    this.world.render(renderer);
+    return true;
   }
 
   view(): { scene: THREE.Scene; camera: THREE.Camera } | null {
@@ -688,9 +805,9 @@ export class IslandScene implements Scene {
   }
 
   /** For the browser tests. Positions and heights are in painted-world units. */
-  debug(): { x: number; y: number; height: number; speed: number; onWater: boolean; area: string; scale: number; pace: number; boost: BoostMode; triples: number; streak: number; flying: boolean; flights: number } {
+  debug(): { x: number; y: number; height: number; speed: number; onWater: boolean; area: string; scale: number; pace: number; boost: BoostMode; triples: number; streak: number; flying: boolean; flights: number; fx: boolean; pixel: number; camYaw: number; camTilt: number; camZoom: number; paceNow: number } {
     const at = this.toWorld(this.boat.pos);
     const deck = deckAt(Math.floor(at.x / SQUARE), Math.floor(at.y / SQUARE), this.yw());
-    return { x: at.x, y: at.y, height: this.yw(), speed: this.boat.speed, onWater: !this.flight && deck !== null && Math.abs(deck - this.yw()) < 2, area: AREA_NAMES[this.area], scale: this.scale, pace: this.pace, boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak, flying: !!this.flight, flights: this.flights };
+    return { x: at.x, y: at.y, height: this.yw(), speed: this.boat.speed, onWater: !this.flight && deck !== null && Math.abs(deck - this.yw()) < 2, area: AREA_NAMES[this.area], scale: this.scale, pace: this.pace, boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak, flying: !!this.flight, flights: this.flights, fx: this.fx, pixel: this.pixel, camYaw: this.camYaw, camTilt: this.camTiltBy, camZoom: this.camZoom, paceNow: this.paceNow() };
   }
 }

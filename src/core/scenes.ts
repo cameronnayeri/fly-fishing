@@ -16,6 +16,8 @@ export interface Scene {
   draw(c: Ctx): void;
   /** The 3D view to render under the UI, if any. */
   view?(): { scene: THREE.Scene; camera: THREE.Camera } | null;
+  /** Draws its own 3D view (for effects); used instead of view() when present and it returns true. */
+  render?(renderer: THREE.WebGLRenderer): boolean;
 }
 
 class SceneManager {

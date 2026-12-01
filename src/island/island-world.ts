@@ -16,6 +16,7 @@ import type { P } from '../core/geom';
 import { H, W } from '../core/screen';
 import { AREA, BOT, HGT, isWaterCode, MARKS, SIZE, SQUARE, STEP, TERR, TOP, TOPT, WORLD } from '../data/island';
 import { TUNING } from '../tuning';
+import { fancyWater, fxTime, Post, SkyDome } from './island-fx';
 
 const T = TUNING.island;
 
@@ -163,6 +164,17 @@ export class IslandWorld {
   readonly land = new THREE.Group();
   readonly ambient = new THREE.AmbientLight(0xffffff, 1.6);
   readonly sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  // Effects (G): a sky light, a sky dome, moving water, shadows and a finishing pass.
+  private hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 0);
+  private sunDir = new THREE.Vector3(-0.62, 0.78, 0.42).normalize();
+  private dome = new SkyDome(this.sunDir);
+  private post = new Post();
+  private waterMeshes: THREE.Mesh[] = [];
+  private plainWater = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  private fxWater = fancyWater();
+  private fx = false;
+  private pixel: number = TUNING.islandFx.pixelSize;
+  private light = 1.6;
   private geysers: THREE.Mesh[] = [];
   private blades: THREE.Object3D[] = [];
   private motes: THREE.InstancedMesh | null = null;
@@ -174,8 +186,24 @@ export class IslandWorld {
     s.background = new THREE.Color(AREAS[1].sky);
     s.fog = new THREE.Fog(AREAS[1].fog, AREAS[1].near, AREAS[1].far);
     s.add(this.ambient);
-    this.sun.position.set(-0.5, 1, 0.35);
+    this.sun.position.copy(this.sunDir);
     s.add(this.sun);
+    s.add(this.sun.target);
+    s.add(this.hemi);
+    this.dome.mesh.visible = false;
+    s.add(this.dome.mesh);
+    const sh = this.sun.shadow;
+    sh.mapSize.set(2048, 2048);
+    const r = TUNING.islandFx.shadowSize;
+    const oc = sh.camera as THREE.OrthographicCamera;
+    oc.left = -r;
+    oc.right = r;
+    oc.top = r;
+    oc.bottom = -r;
+    oc.near = 10;
+    oc.far = 20000;
+    sh.bias = -0.0004;
+    sh.normalBias = 3;
     this.buildGround();
     this.buildSea();
     this.buildTrees();
@@ -189,7 +217,7 @@ export class IslandWorld {
 
   private buildGround(): void {
     const landMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
-    const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const waterMat = this.plainWater;
     const col = new THREE.Color();
     const cliff = new THREE.Color();
     const S = SQUARE;
@@ -247,8 +275,16 @@ export class IslandWorld {
         this.triangles += (lb.pos.length + wb.pos.length) / 9;
         const lm = lb.mesh(landMat);
         const wm = wb.mesh(waterMat);
-        if (lm) this.land.add(lm);
-        if (wm) this.land.add(wm);
+        if (lm) {
+          lm.castShadow = true;
+          lm.receiveShadow = true;
+          this.land.add(lm);
+        }
+        if (wm) {
+          wm.receiveShadow = true;
+          this.waterMeshes.push(wm);
+          this.land.add(wm);
+        }
       }
     }
   }
@@ -329,6 +365,8 @@ export class IslandWorld {
         mesh.setMatrixAt(k, t.m);
         mesh.setColorAt(k, t.c);
       });
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       this.land.add(mesh);
     };
     add(round, new THREE.DodecahedronGeometry(30, 0).scale(1, 0.9, 1).translate(0, 44, 0));
@@ -359,6 +397,7 @@ export class IslandWorld {
         walls.setMatrixAt(k, m4);
         roofs.setMatrixAt(k, m4);
       });
+      walls.castShadow = roofs.castShadow = true;
       this.land.add(walls, roofs);
     }
     // sailboats on the town lake
@@ -491,6 +530,7 @@ export class IslandWorld {
     part(new THREE.BoxGeometry(6.5, 11, 9), '#e2b23a', 2, 21.5, 0);
     part(new THREE.SphereGeometry(4, 7, 6), '#e8c9a0', 2.5, 31, 0);
     part(new THREE.CylinderGeometry(6.5, 6.5, 1, 9), '#2f3a2f', 2.5, 33.6, 0);
+    this.boat.traverse((o) => (o.castShadow = true));
     this.scene.add(this.boat);
   }
 
@@ -498,6 +538,7 @@ export class IslandWorld {
 
   /** Turbines turn, the geyser bursts every couple of seconds, sparkles drift. */
   tick(t: number): void {
+    fxTime.value = t;
     for (const b of this.blades) b.rotation.z = t * 1.4;
     for (const g of this.geysers) {
       const k = (t % 2.4) / 2.4;
@@ -513,8 +554,61 @@ export class IslandWorld {
     f.color.copy(fog);
     f.near = near;
     f.far = far;
-    this.ambient.intensity = light;
-    this.sun.intensity = light;
+    this.light = light;
+    this.dome.top.copy(sky);
+    this.dome.horizon.copy(fog);
+    this.hemi.color.copy(sky).lerp(new THREE.Color('#ffffff'), 0.5);
+    this.hemi.groundColor.copy(fog).multiplyScalar(0.45);
+    this.applyLights();
+  }
+
+  private applyLights(): void {
+    const F = TUNING.islandFx;
+    const l = this.light;
+    if (this.fx) {
+      this.ambient.intensity = l * F.ambient;
+      this.hemi.intensity = l * F.skyLight;
+      this.sun.intensity = l * F.sunIntensity;
+      this.sun.color.set('#fff1d6');
+    } else {
+      this.ambient.intensity = l;
+      this.hemi.intensity = 0;
+      this.sun.intensity = l;
+      this.sun.color.set('#ffffff');
+    }
+  }
+
+  /** How chunky the pixels are with effects on (P). */
+  setPixel(n: number): void {
+    this.pixel = n;
+  }
+
+  /** Effects on or off (G). */
+  setEffects(on: boolean): void {
+    this.fx = on;
+    this.sun.castShadow = on;
+    this.dome.mesh.visible = on;
+    for (const m of this.waterMeshes) m.material = on ? this.fxWater : this.plainWater;
+    this.applyLights();
+  }
+
+  /** Draws the frame: straight, or with shadows, bloom and grading. */
+  render(renderer: THREE.WebGLRenderer): void {
+    renderer.shadowMap.enabled = this.fx;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    if (!this.fx) return renderer.render(this.scene, this.camera);
+    // the sky follows the camera; the sun's shadow box follows the boat
+    this.dome.mesh.position.copy(this.camera.position);
+    const b = this.boat.position;
+    this.sun.target.position.copy(b);
+    this.sun.position.copy(b).addScaledVector(this.sunDir, 9000);
+    this.sun.target.updateMatrixWorld();
+    this.post.render(renderer, this.scene, this.camera, this.pixel);
+  }
+
+  /** Leaving the island: other scenes draw without shadows. */
+  leave(renderer?: THREE.WebGLRenderer): void {
+    if (renderer) renderer.shadowMap.enabled = false;
   }
 
   /** Makes the world `k` times its built size around the boat. */

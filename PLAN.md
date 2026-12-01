@@ -351,6 +351,16 @@ the map. dont get approval from me until you complete the entire build out."
       falls; the ramp lands it on the Sky Island; the geyser lands it up the mountain;
       both boosts work; the dials and area keys work (browser test).
 
+- [x] 11.4 Asked for at the gate (Cameron, 2026-12-01): effects to see how it could look,
+      a chunky pixel look (no dithering), camera controls, no vignette, and new defaults
+      (world x2, boat x1.5 climbing to x2.5 at full boost). G switches effects (sun
+      shadows, sky light, a gradient sky, shimmering water and streaming waterfalls, glow,
+      outlines, flat colour steps, pixels); P picks the pixel size; drag the mouse or Q/E to
+      swing the camera, the wheel or [ ] to zoom, C to put it back.
+      Done when: G and P work with no errors; the camera keys, drag and wheel move the
+      camera and C resets it; the island starts at x2 and x1.5; the boat speed setting
+      climbs with the boost (browser test).
+
 **GATE 1 again. Stop.** Cameron drives Crescent Mountain. The questions: does it feel
 vertical enough, do the areas feel distinct, and which places want more in them?
 

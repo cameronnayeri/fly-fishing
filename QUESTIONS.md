@@ -134,3 +134,10 @@ being that, which is the big piece of work in this list.
     `AREAS` in src/island/island-world.ts, one line per area, easy to change by name.
 46. **The old first island is gone** from the game. Its generator is kept in
     docs/island-v2/ if you ever want it back.
+47. **Effects and SPEC 7 (solid colors until the look is next).** You asked to see effects,
+    so they are in as a switch (G), on by default for the island only. If you want the
+    plain look back as the default, it is one line (or just press G once; it remembers).
+48. **The boost and the boat speed now stack.** The boost already makes the boat about
+    twice as fast; at full boost the boat speed setting also goes from x1.5 to x2.5, so
+    full boost covers about 3.3 times the water it does at plain throttle. Say if that is
+    too much and I can make it one or the other.

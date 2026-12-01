@@ -5,6 +5,22 @@
 **How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or add
 `?scene=island` to the address).
 
+**New since the last build (what you asked for tonight)**
+- **Effects, on by default. G turns them on and off** so you can compare with the plain
+  solid colors. They are: sun shadows (cliffs, trees, the boat), soft light from the sky,
+  a gradient sky with a sun glow in each area's colors, water that shimmers and sparkles,
+  waterfalls that stream down, a glow round bright things, and a little more color.
+- **Chunky pixel look.** The world is drawn small and blown up with hard edges, dark
+  outlines round anything standing in front of something further away, and brightness in
+  flat steps. No dithering. **P** picks the pixel size (x1 to x4, starts at x3).
+- **Camera controls.** Drag the mouse to swing round the boat and tip up or down. Q and E
+  swing it too. Mouse wheel or [ and ] for closer or further. C puts it back behind you.
+  It stays where you put it, turning with the boat.
+- **Vignette removed.**
+- **New defaults:** world size x2, boat speed x1.5, and the boat speed climbs to x2.5 as
+  the boost reaches its top (it shows on screen while boosting). Your old dial settings
+  are not carried over, so these show.
+
 **What is new: a whole new island, built from your sketch and pictures.**
 - **Crescent Mountain.** One giant mountain wrapped round Turquoise Cove, where you start.
   At world size x1 it is the size you liked at x0.25 on the first island, and it is much
@@ -263,6 +279,17 @@ Nothing.
 
 ## Log
 
+- 2026-12-01, 11.4: effects toggle (G) for the island, at Cameron's request, with a pixel
+  pass: src/island/island-fx.ts. The scene renders at 480/pixel into a half-float target
+  with a depth texture, gets UnrealBloom at that size, then one full-screen pass snaps to
+  big pixels, finds outlines from the second difference of 1/depth (flat surfaces give
+  zero, silhouettes stand out), adds saturation and contrast, and quantizes brightness
+  only (per-channel steps made rainbow rings in the sky). Water swaps to a lambert
+  material patched with onBeforeCompile for shimmer, sparkle and falls streaks. Scenes can
+  now draw themselves (Scene.render). Camera controls on top of the follow camera; new
+  defaults (TUNING.island worldScale 2, boatSpeed 1.5, boostPace 2.5/1.5) under new
+  storage keys. The other island browser tests pin fx=0, scale=1, boatspeed=1 so they
+  test what they did before at the speed the slow test browser can manage.
 - 2026-12-01, eleventh pass: Crescent Mountain, from docs/island-v2/BRIEF.md and Cameron's
   answers (all routes open, world size as his x0.25, faster speed dial, free climbing,
   he reacts rather than paints). New generator scripts/make-island.mjs writes a run-length

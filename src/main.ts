@@ -100,7 +100,9 @@ function step(t: number): void {
   screen.nudge(shake.x, shake.y);
 
   const view = s.view?.() ?? null;
-  if (view) screen.renderer.render(view.scene, view.camera);
+  if (s.render?.(screen.renderer)) {
+    // the scene drew itself (with effects)
+  } else if (view) screen.renderer.render(view.scene, view.camera);
   else {
     screen.renderer.setClearColor(COLORS.bg);
     screen.renderer.clear();

@@ -240,10 +240,40 @@ export const TUNING = {
     camTilt: 0.45, // radians: the most the camera tips up to show something tall ahead
     trees: 2, // one tree for every this many forest squares (fewer = quicker to draw)
     mapSize: 96, // px: the little map in the corner
-    worldScale: 1, // how big the world is next to the boat (0.5 = half size: everything twice as close)
+    worldScale: 2, // how big the world is next to the boat (0.5 = half size: everything twice as close)
     worldScales: [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 3], // the steps - and = go through in the game
-    boatSpeed: 1, // how many times its normal distance the boat covers (the boost and its feel stay the same)
-    boatSpeeds: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16], // the steps , and . go through in the game
+    boatSpeed: 1.5, // how many times its normal distance the boat covers (the boost and its feel stay the same)
+    boostPace: 2.5 / 1.5, // the boat speed above climbs to this many times itself as the boost reaches its top (x1.5 becomes x2.5)
+    boatSpeeds: [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 6, 8, 12, 16], // the steps , and . go through in the game
+  },
+
+  islandFx: {
+    sunIntensity: 1.25, // the sun, with effects on (times the area's light)
+    skyLight: 1.0, // the soft light from the sky above (times the area's light)
+    ambient: 0.25, // light that reaches everywhere, even in shadow
+    shadowSize: 2600, // units: how far round the boat shadows reach
+    waterGlow: 0.15, // how much the water glows by itself (so it stays bright in shadow and in the dark areas)
+    bloom: 0.35, // how strong the glow round bright things is
+    bloomRadius: 0.45, // how far that glow spreads
+    bloomThreshold: 0.9, // how bright something must be to glow (0-1)
+    saturation: 1.15, // colour boost (1 = none)
+    contrast: 1.06, // (1 = none)
+    pixelSize: 3, // how many screen pixels make one world pixel with effects on (P cycles pixelSizes)
+    pixelSizes: [1, 2, 3, 4],
+    colourSteps: 12, // brightness snaps to this many flat steps (fewer = bolder bands; no dithering)
+    outline: 0.55, // how dark the outlines are (0 = none, 1 = black)
+    outlineEdge: 0.15, // how sharp an edge must be to get an outline (lower = more outlines)
+  },
+
+  islandCam: {
+    swingSpeed: 2.2, // radians a second that Q and E swing the camera round the boat
+    dragSwing: 0.012, // radians per screen pixel of mouse drag, sideways
+    dragTilt: 0.008, // radians per screen pixel of mouse drag, up and down
+    tiltMin: -0.45, // radians: lowest the camera goes (below the usual height, looking along the water)
+    tiltMax: 1.0, // radians: highest it goes (nearly overhead)
+    zoomMin: 0.4, // closest, times the usual distance
+    zoomMax: 5, // furthest
+    zoomStep: 1.15, // each wheel notch or [ ] press
   },
 
   tying: {
