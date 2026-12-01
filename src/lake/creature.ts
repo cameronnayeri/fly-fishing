@@ -70,7 +70,7 @@ export function buildCreature(look: Look): Creature {
   } else if (look.eyes === 'one') {
     add(ball(er * 1.8, er * 1.8, er * 1.8), white, L * 0.3, G * 0.5, 0);
     add(ball(er * 0.9, er * 0.9, er * 0.9), black, L * 0.3 + er * 1.2, G * 0.6, 0);
-  } else {
+  } else if (look.eyes !== 'none') {
     for (const s of [-1, 1]) eye(L * 0.27, G * 0.3, s * G * 0.62, er);
   }
 
@@ -86,6 +86,25 @@ export function buildCreature(look: Look): Creature {
     // The light is never darkened: it is the first thing you see of this one.
     add(ball(G * 0.28, G * 0.28, G * 0.28), new THREE.MeshBasicMaterial({ color: '#ffe36a' }), L * 0.42, G * 2.15, 0);
   }
+
+  // Wide flat side fins, like a ray's.
+  if (extras.includes('wings')) for (const s of [-1, 1]) add(new THREE.ConeGeometry(G * 1.6, L * 0.55, 3).rotateX(Math.PI / 2).scale(1, 0.12, 1), fin, -L * 0.02, 0, s * G * 1.4);
+  // Long flowing fins: a trailing veil tail and a tall sail on the back.
+  if (extras.includes('veil')) {
+    add(new THREE.ConeGeometry(G * 1.5, L * 0.55, 4).rotateZ(-Math.PI / 2).scale(1, 1, 0.15), fin, -L * 0.32, 0, 0, tail);
+    add(new THREE.ConeGeometry(G * 0.9, G * 2.2, 4).scale(2.2, 1, 0.12), fin, -L * 0.08, G * 1.5, 0);
+  }
+  // A lily pad growing on its back, with a flower.
+  if (extras.includes('pad')) {
+    add(new THREE.CylinderGeometry(G * 1.3, G * 1.3, G * 0.12, 12), mat('#4f9a4a'), 0, G * 0.95, 0);
+    add(ball(G * 0.3, G * 0.25, G * 0.3), mat('#f2a6c4'), G * 0.4, G * 1.15, G * 0.2);
+  }
+  // A round bell of a head.
+  if (extras.includes('bell')) add(ball(L * 0.2, G * 1.2, G * 1.05), body, L * 0.28, G * 0.2, 0);
+  // A dome of stone over its back.
+  if (extras.includes('shell')) add(new THREE.DodecahedronGeometry(1, 0).scale(L * 0.36, G * 0.9, G * 1.1), mat('#8b8478'), -L * 0.02, G * 0.55, 0);
+  // Spots or a lamp that shine by themselves.
+  if (look.glow) for (let i = 0; i < 5; i++) for (const s of [-1, 1]) add(ball(G * 0.12, G * 0.12, G * 0.12), new THREE.MeshBasicMaterial({ color: look.glow }), L * (0.2 - i * 0.1), G * 0.15 * ((i % 2) * 2 - 1), s * G * 0.74);
 
   return {
     group,

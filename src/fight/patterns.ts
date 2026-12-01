@@ -19,7 +19,7 @@ import { along, dist, hashStr, insideWith, lerpP, pathLength, pickWeighted, rng,
 
 export type Note =
   | { kind: 'tap'; beat: number; x: number; y: number; net?: boolean; n: number }
-  | { kind: 'run'; beat: number; end: number; path: P[]; n: number }
+  | { kind: 'run'; beat: number; end: number; path: P[]; n: number; back?: boolean; still?: boolean }
   | { kind: 'jump'; beat: number; x: number; y: number; n: number };
 
 export interface PatternInput {
@@ -177,11 +177,17 @@ export function generatePattern(inp: PatternInput): Note[] {
         lastBeat = beat;
         continue;
       }
-      // A run: the head is a short step away, then the fish bolts along a curve.
+      // A run: the head is a short step away, then the fish bolts along a curve. A sticky
+      // hold stays put; an echo run goes out and comes straight back down the same track.
       const len = ev.len ?? 2;
       const head = stepFrom(pos, Math.min(18, maxD * 0.4), Math.min(60, maxD), sw ? pos : anchor, sw ? 9999 : range);
-      const path = makeRun(r, head, reach(len) * 0.9, ok, sw ? head : anchor, sw ? 9999 : range + 30, sw);
-      notes.push({ kind: 'run', beat, end: beat + len, path, n });
+      let path: P[];
+      if (ev.still) path = [head, head];
+      else if (ev.back) {
+        const out = makeRun(r, head, reach(len / 2) * 0.9, ok, sw ? head : anchor, sw ? 9999 : range + 30, sw);
+        path = [...out, ...out.slice(0, -1).reverse()];
+      } else path = makeRun(r, head, reach(len) * 0.9, ok, sw ? head : anchor, sw ? 9999 : range + 30, sw);
+      notes.push({ kind: 'run', beat, end: beat + len, path, n, ...(ev.back ? { back: true } : {}), ...(ev.still ? { still: true } : {}) });
       pos = path[path.length - 1];
       lastBeat = beat + len;
     }

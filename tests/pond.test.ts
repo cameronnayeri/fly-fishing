@@ -1,3 +1,4 @@
+import { AREA_POOLS } from '../src/island/island-fish';
 import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/tuning';
 import { beatTime } from '../src/core/clock';
@@ -40,8 +41,9 @@ describe('the lake', () => {
       expect(inLake(s.home, 50)).toBe(true);
       for (const key of Object.keys(s.pool)) expect(POND[key]).toBeDefined();
     });
-    // Every creature lives somewhere.
-    for (const key of POND_ORDER) expect(SPOTS.some((s) => key in s.pool || (s.night !== undefined && key in s.night))).toBe(true);
+    // Every creature lives somewhere: in the lake, or on the island.
+    const island = Object.values(AREA_POOLS).flatMap((p) => [...Object.keys(p.day), ...Object.keys(p.night)]);
+    for (const key of POND_ORDER) expect(SPOTS.some((s) => key in s.pool || (s.night !== undefined && key in s.night)) || island.includes(key), key).toBe(true);
   });
 
   it('fight shapes only use phrases that exist', () => {
@@ -742,7 +744,8 @@ describe('small fish', () => {
       taught.add(sp.teaches!);
       for (const name of Object.keys(sp.mini!)) expect(PHRASES[name]).toBeDefined();
     }
-    expect(taught).toEqual(new Set(['taps', 'triplets', 'holds', 'let go']));
+    // The lake's four, and one for each of the island's small fish (one per area's move).
+    expect(taught).toEqual(new Set(['taps', 'triplets', 'holds', 'let go', 'eighth notes', 'echo runs', 'playing by ear', 'off-beats', 'a skip in the beat', 'streams', 'long runs', 'keeping time', 'a bit of everything']));
   });
 
   it('MINI: each fish is a short real fight built from its one move, on the water in front of the boat', () => {
@@ -831,7 +834,7 @@ describe('fights around the boat', () => {
         });
       }
     }
-  });
+  }, 60000); // (every species, 250 fights each)
 
   it('are big swings: on-the-beat notes jump a long way sideways, mostly right across the boat', () => {
     let darts = 0;
@@ -855,9 +858,10 @@ describe('fights around the boat', () => {
           if ((a.x - NET.x) * (n.x - NET.x) < 0) crossed++;
           if (Math.abs(a.x - n.x) >= Q.swingMin - 1) far++;
         }
-        // Holds sweep right across.
+        // Holds sweep right across. (Not the island's echo runs, which come back the way
+        // they went, or its sticky holds, which stay put: those are moves of their own.)
         for (const n of notes) {
-          if (n.kind !== 'run') continue;
+          if (n.kind !== 'run' || n.back || n.still) continue;
           runs++;
           const from = n.path[0];
           const to = n.path[n.path.length - 1];

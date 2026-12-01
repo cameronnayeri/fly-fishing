@@ -11,20 +11,26 @@ export interface IsleSpot {
   area: number;
 }
 
-const common = { bluegill: 3, perch: 3, pumpkinseed: 2 };
-const commonNight = { bullhead: 3, perch: 2, bluegill: 1 };
-
-/** What lives in each area by day, and at night (areas as in data/island AREA_NAMES). */
+/** What lives in each area by day, and at night (areas as in data/island AREA_NAMES). Weights, not counts. */
 export const AREA_POOLS: Record<number, { day: Record<string, number>; night: Record<string, number> }> = {
-  0: { day: { bass: 2, pike: 2, sturgeon: 2, snaggletusk: 1 }, night: { pike: 2, sturgeon: 2, lanternjaw: 1 } }, // the open sea
-  1: { day: { ...common, bass: 2 }, night: { ...commonNight, bass: 1 } }, // Turquoise Cove
-  2: { day: { perch: 3, bass: 3, pike: 2, kickflipper: 1 }, night: { ...commonNight, pike: 2 } }, // Red Canyon
-  3: { day: { perch: 2, pike: 2, bass: 1, snaggletusk: 1 }, night: { bullhead: 3, pike: 2, lanternjaw: 2 } }, // Glow Gorge and the caves
-  4: { day: { pumpkinseed: 2, bass: 2, bogwump: 2 }, night: { bullhead: 3, bogwump: 3 } }, // Frog Swamp
-  5: { day: { ...common, bass: 2, pike: 1 }, night: { ...commonNight, bass: 1 } }, // Valley Town
-  6: { day: { bluegill: 2, perch: 2, bass: 2, sturgeon: 1, kickflipper: 1 }, night: { ...commonNight, sturgeon: 1 } }, // Blue Falls
-  7: { day: { pike: 3, sturgeon: 2, snaggletusk: 1 }, night: { pike: 2, sturgeon: 2, lanternjaw: 1 } }, // The Mountain
-  8: { day: { kickflipper: 2, bogwump: 1, snaggletusk: 1 }, night: { lanternjaw: 2, bogwump: 1 } }, // Sky Island
+  // the open sea: a bit of everything, and the big ones
+  0: { day: { mackerel: 4, bluefin: 2, sturgeon: 1, snaggletusk: 1 }, night: { mackerel: 2, bluefin: 1, lanternjaw: 1, snaggletusk: 1 } },
+  // Turquoise Cove: where you learn
+  1: { day: { sergeant: 4, bluegill: 2, bonefish: 2, glassray: 1 }, night: { sergeant: 2, bullhead: 2, bonefish: 1, glassray: 1 } },
+  // Red Canyon: echo runs
+  2: { day: { chub: 4, rainbow: 3, boulderback: 1, emberfin: 1 }, night: { chub: 3, bullhead: 2, rainbow: 1, emberfin: 2 } },
+  // Glow Gorge and the caves: dark water, things that glow
+  3: { day: { cavefish: 4, glowEel: 2, lumenmoth: 1 }, night: { cavefish: 3, glowEel: 3, lumenmoth: 2, lanternjaw: 1 } },
+  // Frog Swamp: off-beats and holds
+  4: { day: { mudminnow: 4, pumpkinseed: 2, gar: 2, lilyback: 1, bogwump: 1 }, night: { mudminnow: 2, bullhead: 3, gar: 1, bogwump: 2 } },
+  // Valley Town: the festival
+  5: { day: { goldfish: 4, perch: 2, koi: 2, bellringer: 1 }, night: { goldfish: 2, bullhead: 2, koi: 1, bellringer: 1 } },
+  // Blue Falls: streams
+  6: { day: { dace: 4, steelhead: 3, spraywing: 1 }, night: { dace: 2, bullhead: 2, steelhead: 2, spraywing: 1 } },
+  // The Mountain: long runs up the slopes; the Frostjaw in the summit lake
+  7: { day: { sculpin: 4, char: 3, pike: 1, frostjaw: 1 }, night: { sculpin: 2, char: 2, frostjaw: 2 } },
+  // Sky Island: the long count
+  8: { day: { cloudfin: 4, skykoi: 2, halcyon: 1 }, night: { cloudfin: 3, skykoi: 1, halcyon: 2 } },
 };
 
 const PER_AREA = 34; // spots in each area (fewer where there is not that much water)

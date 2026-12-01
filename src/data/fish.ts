@@ -11,6 +11,8 @@ export interface PhraseEvent {
   kind: 'tap' | 'run' | 'jump';
   len?: number; // runs: how many beats the run lasts
   move: 'shake' | 'dart' | 'none'; // shake = small head shake, dart = a real move
+  back?: boolean; // runs: out along the track and straight back down it (an echo run)
+  still?: boolean; // runs: the fish holds in one place and you hold with it (a sticky hold)
 }
 
 export interface Phrase {
@@ -28,6 +30,8 @@ export interface Species {
 
 const tap = (at: number, move: 'shake' | 'dart' = 'dart'): PhraseEvent => ({ at, kind: 'tap', move });
 const run = (at: number, len: number): PhraseEvent => ({ at, kind: 'run', len, move: 'dart' });
+const echo = (at: number, len: number): PhraseEvent => ({ at, kind: 'run', len, move: 'dart', back: true });
+const hold = (at: number, len: number): PhraseEvent => ({ at, kind: 'run', len, move: 'none', still: true });
 
 export const PHRASES: Record<string, Phrase> = {
   // quarter notes
@@ -47,6 +51,21 @@ export const PHRASES: Record<string, Phrase> = {
   // The fish runs, then leaps at the end of the run: hold along the track, let go as it jumps.
   jump: { name: 'jump', events: [run(0, 2), { at: 2, kind: 'jump', move: 'none' }] },
   open: { name: 'open', events: [tap(0), tap(2)] },
+  // Area moves (docs/research/rhythm-mechanics.md).
+  // Red Canyon: echo runs, out and back like a slider's reverse arrow.
+  echo2: { name: 'echo2', events: [echo(0, 2), tap(3)] },
+  echo3: { name: 'echo3', events: [echo(0, 3), tap(3.5, 'shake')] },
+  // Frog Swamp: off-beat croaks, and sticky holds.
+  offb: { name: 'offb', events: [tap(0.5), tap(1.5), tap(2.5), tap(3.5, 'shake')] },
+  croak: { name: 'croak', events: [tap(0), tap(1.5), tap(2.5, 'shake'), tap(3.5)] },
+  hold2: { name: 'hold2', events: [hold(0, 2), tap(3)] },
+  // Blue Falls: streams, quick runs of eighth notes.
+  stream: { name: 'stream', events: [tap(0), tap(0.5, 'shake'), tap(1, 'shake'), tap(1.5, 'shake'), tap(2), tap(3)] },
+  stream2: { name: 'stream2', events: [tap(0), tap(0.5, 'shake'), tap(1, 'shake'), tap(1.5, 'shake'), tap(2, 'shake'), tap(2.5, 'shake'), tap(3)] },
+  // Sky Island and the summit: the long count, sparse notes and long holds.
+  lone: { name: 'lone', events: [tap(0)] },
+  hold3: { name: 'hold3', events: [hold(0, 3)] },
+  slow: { name: 'slow', events: [tap(0), tap(3)] },
 };
 
 export const FISH: Record<string, Species> = {
