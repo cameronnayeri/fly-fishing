@@ -83,6 +83,8 @@ export class IslandScene implements Scene {
   private fov: number = TUNING.camera.fov;
   /** 0..1: while fishing the camera looks down at the water near the boat instead of up at the scenery. */
   lookDown = 0;
+  /** True while a fight or a cast is under way: the music's tempo and arrangement stay put. */
+  holdMusic = false;
   private map: HTMLCanvasElement | null = null;
   private boat: Boat = makeBoat({ x: 0, y: 0 }, 0); // in boat space
   private scale: number = T.worldScale;
@@ -228,6 +230,7 @@ export class IslandScene implements Scene {
   exit(): void {
     music.stop();
     music.setStyle('lake');
+    music.setBaseTempo(TUNING.music.bpm);
     this.world?.leave();
     input.botDriving = false;
   }
@@ -550,7 +553,12 @@ export class IslandScene implements Scene {
     const w = this.toWorld(this.boat.pos);
     const gx = Math.floor(w.x / SQUARE), gy = Math.floor(w.y / SQUARE);
     this.area = areaAt(gx, gy, this.yw());
-    music.setStyle(AREA_STYLES[this.area]); // each area has its own music, faded into on the same beat
+    if (!this.holdMusic) {
+      // Each area has its own music and tempo, faded into from the next bar line.
+      const m = this.areaMusic();
+      music.setStyle(m.style);
+      music.setBaseTempo(m.bpm);
+    }
     this.landmark = landmarkNear(w);
     this.blendLook(dt, gx, gy);
     this.placeCamera(dt);
@@ -651,6 +659,16 @@ export class IslandScene implements Scene {
     const fog = L.fog.clone().lerp(DUSK.fog, this.glow * 0.4).lerp(NIGHT.fog, this.night * 0.85);
     this.world!.setLook(sky, fog, L.near * this.scale, L.far * this.scale, L.light * (1 - 0.65 * this.night));
     this.world!.setNight(this.night);
+  }
+
+  /** The music for where the boat is: the area's, with the mountain's tempo climbing with height and slow at the summit. */
+  private areaMusic(): { style: string; bpm: number } {
+    const bpm = T.areaBpm as readonly number[];
+    if (this.area !== 7) return { style: AREA_STYLES[this.area], bpm: bpm[this.area] };
+    const h = this.yw() / STEP;
+    if (h >= T.summitHeight) return { style: 'summit', bpm: T.summitBpm };
+    const k = Math.max(0, Math.min(1, (h - 40) / (T.summitHeight - 40)));
+    return { style: 'mountain', bpm: Math.round((bpm[7] + (T.mountainTopBpm - bpm[7]) * k) / 4) * 4 };
   }
 
   /** Notches the camera closer (-1) or further (+1). */

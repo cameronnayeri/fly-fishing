@@ -55,6 +55,7 @@ class Music {
   private sched: Timing = { bpm: TUNING.music.bpm, beat0: 0 }; // what the scheduler is using (it runs a little ahead)
   private switchAt: { time: number; timing: Timing } | null = null; // when `timing` itself changes over
   private baseBpm: number = TUNING.music.bpm; // the track's own tempo
+  private wantBpm: number = TUNING.music.bpm; // the tempo to start at (an area's own)
   // The arrangement (core/styles.ts). Each one plays into its own volume, so changing
   // arrangement fades one out while the next fades in, on the same beat.
   style = 'lake';
@@ -104,10 +105,10 @@ class Music {
     this.source = 'drums';
     this.layers.clear();
     this.layer(this.style).gain.value = 1;
-    this.baseBpm = TUNING.music.bpm;
+    this.baseBpm = this.wantBpm;
     this.pending = null;
     this.switchAt = null;
-    this.timing = { bpm: TUNING.music.bpm, beat0: startAt };
+    this.timing = { bpm: this.baseBpm, beat0: startAt };
     this.sched = this.timing;
     this.nextStep = 0;
     this.pump();
@@ -186,6 +187,20 @@ class Music {
     }
   }
 
+  /**
+   * Changes the music's own tempo (an island area's), from the next bar line, so the beat
+   * count carries straight on. Calling it again with the same tempo does nothing. Only
+   * call it when nothing timed is under way (not in a fight).
+   */
+  setBaseTempo(bpm: number): void {
+    this.wantBpm = bpm;
+    if (!this.playing || this.source !== 'drums' || Math.abs(bpm - this.baseBpm) < 0.5) return;
+    this.baseBpm = bpm;
+    const base = this.switchAt ? this.switchAt.timing : this.sched;
+    const beat = ((audio().currentTime - base.beat0) * base.bpm) / 60;
+    this.setTempo(1, Math.ceil((beat + 1) / 4) * 4);
+  }
+
   /** The tempo factor in force now (1 is the track's own). */
   tempoFactor(): number {
     return this.timing.bpm / this.baseBpm;
@@ -232,8 +247,10 @@ class Music {
 
   private hit(step: number, t: number): void {
     const bar = Math.floor(step / 8) % 4;
+    const form = Math.floor(step / 8) % 16;
+    const spb = 60 / this.sched.bpm;
     // Every arrangement that can be heard (the one playing, and any still fading out).
-    for (const [name, l] of this.layers) if (name === this.style || l.gain.value > 0.001) STYLES[name](step, t, l, bar);
+    for (const [name, l] of this.layers) if (name === this.style || l.gain.value > 0.001) STYLES[name](step, t, l, bar, form, spb);
   }
 }
 

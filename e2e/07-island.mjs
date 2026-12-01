@@ -146,6 +146,9 @@ async function driveUntil(p, done, secs) {
   check(t.area === 'VALLEY TOWN' && t.onWater, `5 jumps to Valley Town (${t.area})`);
   const style = await p.evaluate(() => window.__game.music.style);
   check(style === 'town', `and the music changes to Valley Town's (${style})`);
+  await sleep(3000); // the tempo changes at the next bar line
+  const bpm = await p.evaluate(() => window.__game.music.timing.bpm);
+  check(Math.round(bpm) === 118, `and to its tempo (${Math.round(bpm)} beats a minute)`);
   await p.keyboard.press('Digit8');
   await sleep(400);
   const u = await state(p);

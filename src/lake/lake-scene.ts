@@ -367,7 +367,10 @@ export class LakeScene implements Scene {
     this.night = isNight(this.phase);
     this.tintAmt = 0;
     this.empty.clear();
-    if (!this.isle) music.setStyle('lake');
+    if (!this.isle) {
+      music.setStyle('lake');
+      music.setBaseTempo(TUNING.music.bpm);
+    }
     if (this.isle) {
       this.enterIsland(params);
       this.layOutSpots(t);
@@ -534,6 +537,7 @@ export class LakeScene implements Scene {
       this.triple = bo.triple;
       this.sling = bo.sling;
       this.boostMode = bo.mode;
+      this.isle.holdMusic = this.mode !== 'drive';
     }
     this.cast.timing = music.timing;
     this.triple.timing = music.timing;

@@ -240,6 +240,10 @@ export const TUNING = {
     camAhead: 260, // how far ahead of the boat it looks
     camLift: 75, // how far above the water it looks (higher tips the view up toward the cliffs and peak)
     camTilt: 0.45, // radians: the most the camera tips up to show something tall ahead
+    areaBpm: [100, 100, 112, 106, 94, 118, 126, 120, 60], // each area's tempo (sea, cove, canyon, gorge, swamp, town, falls, mountain, sky): faster further in
+    mountainTopBpm: 144, // the mountain's tempo climbs with height up to this...
+    summitBpm: 72, // ...then drops right down at the summit, slow and hard in its own way
+    summitHeight: 104, // height steps from which the summit's slow music plays
     fishSpeed: 120, // with the fishing on: below this speed the camera eases down to look at the water, so you can aim
     trees: 2, // one tree for every this many forest squares (fewer = quicker to draw)
     mapSize: 96, // px: the little map in the corner
