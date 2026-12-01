@@ -1,23 +1,32 @@
 # Progress log
 
-## For Cameron (GATE 1 again: the sixth Pond Monsters build is ready to play)
+## For Cameron (GATE 1 again: jumps and tricks are ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls, **ESC** goes back to the menu,
 **M** mutes. If you have not calibrated on this computer, do "Calibrate timing" first.
 
 **What changed since the build you played**
-- **Each ordinary fish teaches one move of the big fights.** Bluegill: taps. Perch:
-  triplets (three quick ones). Pumpkinseed: holds. A big one of its kind adds a jump,
-  so it also teaches letting go.
-- **Two small-fish games. V switches between them** while you are driving.
-  - **MINI FIGHT:** the real fight in miniature, played from behind the angler. The
-    same circles, tracks and HOOK bar as a boss, about two bars long, with no camera
-    move, no rounds, no tow and no card.
-  - **RHYTHM LANE:** one button, no aiming. The fish's rhythm slides in to it from the
-    right. Dots are clicks. Bars are held from their start and let go at their orange end.
-- **"Test: small fish" on the menu** hooks a random ordinary fish for you, then
-  another, and another. V works there too, between fish.
+- **Small fish are the mini fight only.** The rhythm lane and the V switch are gone.
+- **Ramps.** Yellow wedges with an orange stripe pointing the way up. The first is off
+  to the left of the dock as you start. Hit one fast: cruising speed is one beat in the
+  air, a boost gets you two to four. You always come down exactly on a beat. In the air
+  you fly over rocks; islands and the shore still stop you.
+- **Tricks.** In the air, W, S, A or D on a beat: front flip, backflip, spin left, spin
+  right. The lit pips under the boat are the beats you can trick on; LAND is the beat
+  you come down on, and you must not press on it. Each trick plays a note of the chord.
+  Land clean and every trick is speed. Jump again straight away for a CHAIN. A press off
+  the beat, or on LAND, is a WIPEOUT: the boat spins and loses most of its speed.
+- **The lagoon.** A ring of logs west of the middle of the lake, with a ramp pointing in
+  from the east side. The wall stops boats; you have to jump it, and you need some boost
+  (too much and you fly right over). Inside lives the **Kickflipper**, a new monster
+  that only takes a fly cast from inside the wall. A ramp inside gets you back out.
+
+**What to try (about 10 minutes)**
+1. Start, turn a little left, hit the first ramp at cruising speed. Then again with a
+   boost. Try a trick on each lit pip.
+2. Try to chain two clean jumps (the ramps across the middle of the lake help).
+3. Find the lagoon (west of the middle), jump in, catch the Kickflipper, jump out.
 
 **The loop**
 - **W / S** throttle and reverse, **A / D** steer, **SHIFT** boosts (two kinds, **B** switches). The boat has weight.
@@ -28,7 +37,8 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - Fly is down: **SPACE on the beat** strips it. A fish that is interested shows a
   little bar. Off the beat scares it.
 - A ring closes on the fly: **CLICK on that beat** to set the hook.
-- Ordinary fish: a small game of its own (two kinds, **V** switches), and it is in the boat.
+- Ordinary fish: a little fight of its own (same rules as the big ones), and it is in the boat.
+- **Ramps**: hit one fast to jump. **W S A D on a beat** in the air for tricks.
 - Rare fish and monsters: the camera goes overhead and it is the rhythm fight you know.
   The fish tows the boat while you play. Miss too much and it is gone.
 - W or S while the fly is out reels in and drives off.
@@ -59,10 +69,12 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - TRIPLE: `boat.tripleHop` (45 and 75, the two hops), `boat.tripleBoost` (210, the
   boost), `boat.tripleGrow` (0.15, how much bigger each triple in a row is),
   `boat.tripleCap` (4), `boat.tripleCoast` (0.6, how fast speed fades between boosts).
-- `quick.mode` ('mini' or 'lane'): which small-fish game you start with.
-- `quick.miniBeats` (8): how long a miniature fight is. `quick.miniSpeed` (300): how
-  far apart its notes are. What each fish teaches is `yank` (lane) and `mini`
-  (miniature fight) in `src/data/pond.ts`.
+- `quick.miniBeats` (8): how long a small fish's fight is. `quick.miniSpeed` (300): how
+  far apart its notes are. What each fish teaches is `mini` in `src/data/pond.ts`.
+- `jump.minSpeed` (90) and `jump.perBeat` (100): how fast you need to be for each beat
+  in the air. `jump.maxBeats` (4). `jump.gravity` (500): higher is a flatter jump.
+- `jump.landKick` (45 per clean trick), `jump.chainBonus` (0.25), `jump.wipeout` (0.3).
+- Where the ramps and the lagoon are: `RAMPS` and `LAGOON` in `src/data/lake.ts`.
 - `quick.startBeats` (3): beats from the hook to the first note of a small fish.
 - `pond.recastExtra` (110) and `pond.maxLineFar` (340): how much farther a recast goes.
 - SLING: `boat.slingBase` (60) plus `boat.slingPer` (80) per beat wound, `boat.slingMax`
@@ -120,7 +132,13 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - The three rounds change how the fight looks and pulls, and make later phrases
   busier. They do not add a new thing to do. If the rounds should each have their own
   move, that is the next step (see QUESTIONS).
-- In the MINI fight the notes sit in a band of water in front of the boat. Seen from
+- A four-beat jump on a full boost goes very high and the camera climbs with it. It is
+  meant to be silly; `jump.gravity` flattens it.
+- Spins (A and D) only turn the boat round; they do not change the way it is flying.
+- You cannot steer in the air.
+- Trick notes and the landing chord reuse the boost's pluck. Unheard, as before.
+- Too much speed into the lagoon flies over the whole thing and out the far side.
+- In the small fish's fight the notes sit in a band of water in front of the boat. Seen from
   behind, that band is wide and shallow, so its swings are mostly side to side.
 - The MINI fight shows the same HOOK bar as a boss. That is deliberate (it is what it
   is teaching), but it is one more thing on screen for a bluegill.
@@ -222,4 +240,10 @@ Nothing.
   button for a random small fish. Plus a list of future mechanics (parked).
 - 2026-11-30 Sixth pass (PLAN 6.1 to 6.3). `npm run verify` green: typecheck, 110 unit
   tests, single-file build, 6 browser tests.
+- 2026-11-30 Cameron chose the mini fight for small fish, then asked to start on the
+  parked mechanics: jumps and tricks first, lures and day/night after, one per gate.
+  Switched the session to Opus 5.5.
+- 2026-11-30 Seventh pass (PLAN 7.1 to 7.4): lane removed; ramps, jumps that land on the
+  beat, tricks, chains, wipeouts; the lagoon and the Kickflipper. `npm run verify` green:
+  typecheck, 113 unit tests, single-file build, 6 browser tests.
 

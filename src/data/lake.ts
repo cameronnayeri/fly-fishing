@@ -8,8 +8,25 @@ export interface Rock {
   x: number;
   y: number;
   r: number;
-  kind: 'rock' | 'island';
+  kind: 'rock' | 'island' | 'log';
 }
+
+/** How tall something is. A boat in the air higher than this goes over it. Islands are never cleared. */
+export function rockHeight(k: Rock): number {
+  return k.kind === 'island' ? Infinity : k.kind === 'log' ? LOG_HEIGHT : k.r * 1.05;
+}
+export const LOG_HEIGHT = 12;
+
+/** A ramp: you drive up it from (x, y) in the direction `heading`. */
+export interface Ramp {
+  x: number;
+  y: number;
+  heading: number;
+}
+
+/** The lagoon: a pond inside the lake, walled in by logs. The only way in or out is a jump. */
+export const LAGOON = { x: -1500, y: 900, r: 240 };
+export const inLagoon = (p: P): boolean => Math.hypot(p.x - LAGOON.x, p.y - LAGOON.y) < LAGOON.r - 6;
 
 export const LAKE_R = 2600;
 
@@ -35,6 +52,28 @@ export const ROCKS: Rock[] = [
   { x: -780, y: -312, r: 110, kind: 'island' },
 ];
 
+// The lagoon wall: logs packed close enough that a boat cannot squeeze between them.
+{
+  const n = Math.ceil((Math.PI * 2 * LAGOON.r) / 17);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    ROCKS.push({ x: LAGOON.x + Math.cos(a) * LAGOON.r, y: LAGOON.y + Math.sin(a) * LAGOON.r, r: 11, kind: 'log' });
+  }
+}
+
+export const RAMPS: Ramp[] = [
+  // the first one you meet: off to the left of the dock
+  { x: -420, y: 1990, heading: -Math.PI / 2 },
+  // into the rock garden, over its first rocks
+  { x: 870, y: -520, heading: -0.85 },
+  // across the middle
+  { x: 300, y: 600, heading: Math.PI * 0.75 },
+  { x: -300, y: -900, heading: 0.2 },
+  // the lagoon: one ramp in from the east, one out
+  { x: LAGOON.x + LAGOON.r + 110, y: LAGOON.y - 34, heading: Math.PI },
+  { x: LAGOON.x + LAGOON.r - 110, y: LAGOON.y + 34, heading: 0 },
+];
+
 /** Lily pads: decoration only, in the cove to the north west. */
 export const PADS: P[] = [];
 {
@@ -57,7 +96,7 @@ export function inLake(p: P, margin = 0): boolean {
  * Pushes a circle out of the shore and the rocks. Returns where it ends up, whether it
  * touched anything, and the direction it was pushed (for bouncing).
  */
-export function pushOut(p: P, radius: number): { pos: P; hit: boolean; n: P } {
+export function pushOut(p: P, radius: number, height = 0): { pos: P; hit: boolean; n: P } {
   let pos = { ...p };
   let hit = false;
   let n = { x: 0, y: 0 };
@@ -69,6 +108,7 @@ export function pushOut(p: P, radius: number): { pos: P; hit: boolean; n: P } {
       hit = true;
     }
     for (const k of ROCKS) {
+      if (height > rockHeight(k)) continue; // flying over it
       const dx = pos.x - k.x;
       const dy = pos.y - k.y;
       const dd = Math.hypot(dx, dy) || 0.001;
@@ -86,6 +126,7 @@ export function pushOut(p: P, radius: number): { pos: P; hit: boolean; n: P } {
 export interface Spot {
   home: P;
   pool: Record<string, number>;
+  walled?: boolean; // in the lagoon: it only goes for a fly cast from inside the wall
 }
 
 const common = { bluegill: 3, perch: 3, pumpkinseed: 2 };
@@ -112,6 +153,8 @@ export const SPOTS: Spot[] = [
   // the deep end, far north: sturgeon and Lanternjaw
   { home: { x: -156, y: -1222 }, pool: { sturgeon: 1 } },
   { home: { x: 104, y: -1690 }, pool: { lanternjaw: 1 } },
+  // the lagoon: the Kickflipper, and only for those who jump in
+  { home: { x: LAGOON.x - 40, y: LAGOON.y }, pool: { kickflipper: 1 }, walled: true },
 ];
 
 // The rest of the lake is filled in by a fixed scatter: loose rocks, and fish that get
@@ -124,6 +167,8 @@ export const SPOTS: Spot[] = [
     const k: Rock = { x: Math.cos(a) * d, y: Math.sin(a) * d, r: 15 + r() * 22, kind: 'rock' };
     if (Math.hypot(k.x - START.pos.x, k.y - START.pos.y) < 260) continue;
     if (SPOTS.some((s) => Math.hypot(k.x - s.home.x, k.y - s.home.y) < 150)) continue;
+    if (Math.hypot(k.x - LAGOON.x, k.y - LAGOON.y) < LAGOON.r + 150) continue;
+    if (RAMPS.some((m) => Math.hypot(k.x - m.x, k.y - m.y) < 200)) continue;
     if (ROCKS.some((o) => Math.hypot(k.x - o.x, k.y - o.y) < k.r + o.r + 70)) continue;
     ROCKS.push(k);
     made++;

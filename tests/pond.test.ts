@@ -2,17 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/tuning';
 import { beatTime } from '../src/core/clock';
 import { dist, insideWith } from '../src/core/geom';
-import { BOAT_CLEAR, FIELD, inLake, LAKE_R, MINI_FIELD, NET, pushOut, ROCKS, SPOTS, START } from '../src/data/lake';
+import { BOAT_CLEAR, FIELD, inLagoon, inLake, LAGOON, LAKE_R, LOG_HEIGHT, MINI_FIELD, NET, pushOut, RAMPS, rockHeight, ROCKS, SPOTS, START } from '../src/data/lake';
+import { airBeats, Jump, rampUnder, type Trick } from '../src/lake/jump';
 import { Fight } from '../src/fight/fight';
 import { PHRASES } from '../src/data/fish';
 import { POND, POND_ORDER } from '../src/data/pond';
 import { generatePattern, noteEnd, noteEndBeat, noteStart } from '../src/fight/patterns';
-import { boostKick, driveBoat, makeBoat, shove, topSpeed, towBoat, tug, tugDir } from '../src/lake/boat';
+import { boostKick, driveBoat, flyBoat, makeBoat, shove, topSpeed, towBoat, tug, tugDir } from '../src/lake/boat';
 import { SlingBoost, TripleBoost } from '../src/lake/boost';
 import { ladder, pitchFor, tripleNotes } from '../src/lake/voice';
 import { makePondFish, orbitRadius, stepPondFish } from '../src/lake/pondfish';
 import { loadPond, POND_KEY, tally, writePond } from '../src/lake/pond-save';
-import { QuickReel } from '../src/lake/quick';
 import { onStrip } from '../src/river/fish';
 
 const B = TUNING.boat;
@@ -425,116 +425,186 @@ describe('fish in the lake', () => {
   });
 });
 
-describe('the quick yank', () => {
+describe('jumps and tricks', () => {
   const timing = { bpm: 110, beat0: 1 };
+  const spb = 60 / timing.bpm;
   const at = (b: number) => beatTime(timing, b);
-  const N = TUNING.quick.beats;
+  const JT = TUNING.jump;
 
-  it('a click on each beat lands it', () => {
-    const q = new QuickReel(timing, 0, 8);
-    for (let i = 0; i < N; i++) {
-      expect(q.done).toBeNull();
-      expect(q.nextBeat()).toBe(8 + i);
-      expect(q.press(at(8 + i) + 0.01)).toBe('perfect');
+  it('more speed is more beats in the air, and too slow does not leave the ramp', () => {
+    expect(airBeats(JT.minSpeed - 1)).toBe(0);
+    expect(airBeats(JT.minSpeed)).toBe(1);
+    expect(airBeats(B.maxSpeed)).toBe(1);
+    let last = 0;
+    for (let v = JT.minSpeed; v <= B.boostSpeed; v += 10) {
+      expect(airBeats(v)).toBeGreaterThanOrEqual(last);
+      last = airBeats(v);
     }
-    expect(q.done).toBe('landed');
-    expect(q.progress()).toBe(1);
+    expect(last).toBe(JT.maxBeats);
   });
 
-  it('forgives a miss, but not two', () => {
-    const one = new QuickReel(timing, 0, 8);
-    one.press(at(8) + 0.15);
-    for (let i = 1; i < N; i++) one.press(at(8 + i));
-    expect(one.done).toBe('landed');
-    const two = new QuickReel(timing, 0, 8);
-    two.press(at(8) + 0.15);
-    two.press(at(9) + 0.15);
-    expect(two.done).toBe('lost');
+  it('every jump comes down exactly on a beat, after at least most of its beats', () => {
+    for (const speed of [100, 150, 220, 320, 470]) {
+      for (let ph = 0; ph < 24; ph++) {
+        const t0 = at(10) + (ph / 24) * spb;
+        const j = new Jump(timing, 0.03, t0, speed);
+        expect(j.landBeat).toBe(Math.round(j.landBeat));
+        expect(j.landTime).toBeCloseTo(at(j.landBeat) + 0.03, 9);
+        expect(j.landTime - t0).toBeGreaterThanOrEqual(j.beats * spb * JT.fill - 1e-9);
+        expect(j.landTime - t0).toBeLessThan((j.beats * JT.fill + 1) * spb + 1e-9);
+        // It leaves from the top of the ramp, goes up, and comes down to the water.
+        expect(j.height(t0)).toBeCloseTo(JT.rampHeight, 6);
+        expect(j.height((t0 + j.landTime) / 2)).toBeGreaterThan(JT.rampHeight);
+        expect(j.height(j.landTime)).toBe(0);
+        // The beats you can trick on are the ones in the air, not the landing.
+        for (const b of j.trickBeats) {
+          expect(at(b) + 0.03).toBeGreaterThan(t0);
+          expect(b).toBeLessThan(j.landBeat);
+        }
+        expect(j.trickBeats.length).toBeLessThanOrEqual(JT.maxBeats);
+      }
+    }
+    // A fast jump leaves room for a trick on every beat it is up.
+    const big = new Jump(timing, 0, at(10) + 0.01, 400);
+    expect(big.trickBeats.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('beats that go by with no click count as misses', () => {
-    const q = new QuickReel(timing, 0, 8);
-    let misses = 0;
-    for (let t = at(7); t < at(12) && !q.done; t += 1 / 120) if (q.tick(t)) misses++;
-    expect(q.done).toBe('lost');
-    expect(misses).toBe(TUNING.quick.missesAllowed + 1);
+  it('a trick on each beat in the air is a clean landing; the landing beat or an off beat is a wipeout', () => {
+    const j = new Jump(timing, 0, at(10) + 0.01, 330);
+    for (const [i, b] of j.trickBeats.entries()) {
+      const r = j.press(['KeyW', 'KeyS', 'KeyA', 'KeyD'][i % 4], at(b) + 0.01);
+      expect(r).not.toBe('sloppy');
+      expect((r as Trick).j).toBe('perfect');
+      expect(j.trickAt(b + 0.5)?.kind).toBe(['front', 'back', 'spinL', 'spinR'][i % 4]);
+    }
+    expect(j.press('KeyQ', at(j.landBeat))).toBeNull(); // not a trick key: nothing happens
+    expect(j.result()).toEqual({ clean: true, tricks: j.trickBeats.length });
+
+    const onLanding = new Jump(timing, 0, at(10) + 0.01, 330);
+    expect(onLanding.press('KeyS', at(onLanding.landBeat))).toBe('sloppy');
+    expect(onLanding.result()).toEqual({ clean: false, tricks: 0 });
+
+    const twice = new Jump(timing, 0, at(10) + 0.01, 330);
+    twice.press('KeyS', at(twice.trickBeats[0]));
+    expect(twice.press('KeyD', at(twice.trickBeats[0]) + 0.02)).toBe('sloppy');
+
+    const offBeat = new Jump(timing, 0, at(10) + 0.01, 330);
+    expect(offBeat.press('KeyS', at(offBeat.trickBeats[0] + 0.5))).toBe('sloppy');
+    expect(offBeat.result().clean).toBe(false);
+
+    const none = new Jump(timing, 0, at(10) + 0.01, 330);
+    expect(none.result()).toEqual({ clean: true, tricks: 0 });
   });
 
-  it('every ordinary fish teaches one move of the big fights, in both small games', () => {
+  it('a ramp is only a ramp when you drive up it', () => {
+    const m = RAMPS[0];
+    const fx = Math.cos(m.heading);
+    const fy = Math.sin(m.heading);
+    const mid = { x: m.x + fx * JT.rampLen * 0.5, y: m.y + fy * JT.rampLen * 0.5 };
+    expect(rampUnder(mid, m.heading, RAMPS)?.ramp).toBe(m);
+    expect(rampUnder(mid, m.heading, RAMPS)!.along).toBeCloseTo(JT.rampLen * 0.5, 6);
+    expect(rampUnder(mid, m.heading + Math.PI, RAMPS)).toBeNull(); // down it, the wrong way
+    expect(rampUnder(mid, m.heading + Math.PI / 2, RAMPS)).toBeNull(); // across it
+    expect(rampUnder({ x: mid.x - fy * 40, y: mid.y + fx * 40 }, m.heading, RAMPS)).toBeNull(); // beside it
+    expect(rampUnder({ x: m.x - fx * 10, y: m.y - fy * 10 }, m.heading, RAMPS)).toBeNull(); // not on it yet
+  });
+
+  it('every ramp is on open water with room to drive at it', () => {
+    for (const m of RAMPS) {
+      for (let d = -150; d <= JT.rampLen + 40; d += 10) {
+        const p = { x: m.x + Math.cos(m.heading) * d, y: m.y + Math.sin(m.heading) * d };
+        expect(inLake(p, B.radius)).toBe(true);
+      }
+    }
+  });
+
+  it('in the air the boat goes over low rocks and logs, but never islands or the shore', () => {
+    const rock = ROCKS.find((k) => k.kind === 'rock')!;
+    const log = ROCKS.find((k) => k.kind === 'log')!;
+    const island = ROCKS.find((k) => k.kind === 'island')!;
+    expect(pushOut(rock, B.radius, rockHeight(rock) + 1).hit).toBe(false);
+    expect(pushOut(rock, B.radius, rockHeight(rock) - 1).hit).toBe(true);
+    expect(pushOut(log, B.radius, LOG_HEIGHT + 1).hit).toBe(false);
+    expect(pushOut(log, B.radius, 0).hit).toBe(true);
+    expect(pushOut(island, B.radius, 9999).hit).toBe(true);
+    expect(pushOut({ x: LAKE_R + 30, y: 0 }, B.radius, 9999).hit).toBe(true);
+    const b = makeBoat({ x: rock.x - rock.r - 40, y: rock.y }, 0);
+    b.speed = 200;
+    let hit = false;
+    for (let i = 0; i < 60; i++) hit ||= flyBoat(b, 1 / 60, 200);
+    expect(hit).toBe(false);
+    expect(b.pos.x).toBeGreaterThan(rock.x + rock.r);
+  });
+});
+
+describe('the lagoon', () => {
+  const timing = { bpm: 110, beat0: 1 };
+  const spb = 60 / timing.bpm;
+  const JT = TUNING.jump;
+  /** Takes off from the end of a ramp at a speed and a moment in the beat; where does it come down? */
+  const jumpFrom = (m: (typeof RAMPS)[number], speed: number, phase: number) => {
+    const b = makeBoat({ x: m.x + Math.cos(m.heading) * JT.rampLen, y: m.y + Math.sin(m.heading) * JT.rampLen }, m.heading);
+    b.speed = speed;
+    const t0 = 5 + phase * spb;
+    const j = new Jump(timing, 0, t0, speed);
+    for (let t = t0; !j.landed(t); t += 1 / 120) flyBoat(b, 1 / 120, j.height(t + 1 / 120));
+    return b.pos;
+  };
+  const rampIn = RAMPS.find((m) => Math.cos(m.heading) < -0.9 && Math.hypot(m.x - LAGOON.x, m.y - LAGOON.y) < LAGOON.r + 200)!;
+  const rampOut = RAMPS.find((m) => inLagoon(m))!;
+
+  it('has no gap in its wall: driving at it from inside, any way, you stay in', () => {
+    for (let h = 0; h < 16; h++) {
+      const b = makeBoat({ x: LAGOON.x, y: LAGOON.y }, (h / 16) * Math.PI * 2);
+      for (let i = 0; i < 60 * 8; i++) driveBoat(b, 1, Math.sin(i / 50), 1 / 60, 1, 0, 4);
+      expect(Math.hypot(b.pos.x - LAGOON.x, b.pos.y - LAGOON.y)).toBeLessThan(LAGOON.r);
+    }
+    for (let h = 0; h < 16; h++) {
+      const a = (h / 16) * Math.PI * 2;
+      const b = makeBoat({ x: LAGOON.x + Math.cos(a) * (LAGOON.r + 60), y: LAGOON.y + Math.sin(a) * (LAGOON.r + 60) }, a + Math.PI);
+      for (let i = 0; i < 60 * 5; i++) driveBoat(b, 1, 0, 1 / 60, 1, 0, 4);
+      expect(Math.hypot(b.pos.x - LAGOON.x, b.pos.y - LAGOON.y)).toBeGreaterThan(LAGOON.r);
+    }
+  });
+
+  it('a jump off the outer ramp with a bit of boost lands inside; one off the inner ramp lands outside', () => {
+    expect(rampIn).toBeDefined();
+    expect(rampOut).toBeDefined();
+    for (const speed of [200, 240, 280]) {
+      for (let ph = 0; ph < 12; ph++) {
+        expect(inLagoon(jumpFrom(rampIn, speed, ph / 12))).toBe(true);
+        const out = jumpFrom(rampOut, speed, ph / 12);
+        expect(Math.hypot(out.x - LAGOON.x, out.y - LAGOON.y)).toBeGreaterThan(LAGOON.r);
+      }
+    }
+  });
+
+  it('holds the Kickflipper, which only goes for a fly cast from inside', () => {
+    const spot = SPOTS.find((s) => s.walled)!;
+    expect(spot.pool).toEqual({ kickflipper: 1 });
+    expect(inLagoon(spot.home)).toBe(true);
+    expect(SPOTS.filter((s) => inLagoon(s.home))).toEqual([spot]);
+    expect(POND.kickflipper.fight!.jumps).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('small fish', () => {
+  const timing = { bpm: 110, beat0: 1 };
+
+  it('every ordinary fish teaches one move of the big fights', () => {
     const taught = new Set<string>();
     for (const key of POND_ORDER) {
       const sp = POND[key];
       if (sp.fight) {
-        expect(sp.yank).toBeUndefined();
         expect(sp.mini).toBeUndefined();
         continue;
       }
       expect(sp.teaches).toBeDefined();
       expect(taught.has(sp.teaches!)).toBe(false);
       taught.add(sp.teaches!);
-      // The lane rhythm: in order, on whole and half beats, inside one bar.
-      let end = -1;
-      for (const y of sp.yank!) {
-        const at0 = typeof y === 'number' ? y : y[0];
-        const len = typeof y === 'number' ? 0 : y[1];
-        expect(at0 * 2).toBe(Math.round(at0 * 2));
-        expect(at0).toBeGreaterThan(end);
-        end = at0 + len;
-        expect(end).toBeLessThan(4);
-      }
       for (const name of Object.keys(sp.mini!)) expect(PHRASES[name]).toBeDefined();
     }
     expect(taught).toEqual(new Set(['taps', 'triplets', 'holds']));
-    // And the rhythm really is the move: holds for one, three quick ones for another.
-    expect(POND.pumpkinseed.yank!.some((y) => typeof y !== 'number')).toBe(true);
-    expect(POND.perch.yank!.slice(0, 3)).toEqual([0, 0.5, 1]);
-    expect(POND.bluegill.yank!.every((y) => typeof y === 'number' && y === Math.round(y))).toBe(true);
-  });
-
-  it('LANE: a fish with a rhythm is landed by clicking it, and a click belongs to the nearer note', () => {
-    const pat = [0, 1, 1.5, 2, 3];
-    const q = new QuickReel(timing, 0, 8, 0, pat);
-    expect(q.upcoming().map((u) => u.beat)).toEqual(pat.map((b) => 8 + b));
-    for (const b of pat) {
-      expect(q.nextBeat()).toBe(8 + b);
-      expect(q.press(at(8 + b) - 0.01)).toBe('perfect');
-    }
-    expect(q.done).toBe('landed');
-    expect(q.clean()).toBe(true);
-    const r = new QuickReel(timing, 0, 8, 0, pat);
-    r.press(at(8));
-    r.press(at(9));
-    expect(r.press(at(9) + 0.05)).toBeNull();
-    expect(r.misses).toBe(0);
-  });
-
-  it('LANE: a bar is pressed at its start, held, and let go at its end', () => {
-    const pat: [number, number][] = [[0, 1.5], [2, 1.5]];
-    const q = new QuickReel(timing, 0, 8, 0, pat);
-    expect(q.total()).toBe(4);
-    expect(q.nextHold()).toBe(1.5);
-    expect(q.press(at(8))).toBe('perfect');
-    expect(q.holding).toBe(true);
-    expect(q.nextBeat()).toBe(9.5); // the let-go
-    expect(q.press(at(8.5))).toBeNull(); // already holding
-    for (let t = at(8); t < at(9.5); t += 1 / 120) expect(q.tick(t)).toBeNull();
-    expect(q.release(at(9.5) + 0.02)).toBe('perfect');
-    expect(q.holding).toBe(false);
-    q.press(at(10));
-    q.release(at(11.5));
-    expect(q.done).toBe('landed');
-    expect(q.clean()).toBe(true);
-    expect(q.progress()).toBe(1);
-    // Letting go far too early, or never, is a miss each time.
-    const early = new QuickReel(timing, 0, 8, 0, pat);
-    early.press(at(8));
-    expect(early.release(at(8.6))).toBe('miss');
-    const never = new QuickReel(timing, 0, 8, 0, pat);
-    never.press(at(8));
-    let missed = 0;
-    for (let t = at(8); t < at(10) && !never.done; t += 1 / 120) if (never.tick(t)) missed++;
-    expect(missed).toBe(1);
-    expect(never.holding).toBe(false);
   });
 
   it('MINI: each fish is a short real fight built from its one move, on the water in front of the boat', () => {
@@ -583,11 +653,6 @@ describe('the quick yank', () => {
     }
   });
 
-  it('a click well before the beat is ignored, and the latency offset is respected', () => {
-    const q = new QuickReel(timing, 0.05, 8);
-    expect(q.press(at(8) - 0.4)).toBeNull();
-    expect(q.press(at(8) + 0.05)).toBe('perfect');
-  });
 });
 
 describe('fights around the boat', () => {

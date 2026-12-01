@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { P } from '../core/geom';
 import { H, W } from '../core/screen';
-import { DOCK, LAKE_R, PADS, ROCKS } from '../data/lake';
+import { DOCK, LAGOON, LAKE_R, LOG_HEIGHT, PADS, RAMPS, ROCKS } from '../data/lake';
 import { TUNING } from '../tuning';
 
 // Splashes grow with the exaggeration dial (a little less than in step with it, or they hide the game).
@@ -39,6 +39,8 @@ const C = {
   rod: '#2a2a2a',
   fly: '#f0823a',
   spray: '#e4f1f5',
+  log: '#6e4f33',
+  ramp: '#d9a64c',
 };
 const WATER = new THREE.Color(C.water);
 const GLINT_TILE = 1500; // world units: the patch of water detail that repeats around the boat
@@ -51,6 +53,7 @@ export class LakeWorld {
   readonly camera = new THREE.PerspectiveCamera(55, W / H, 4, 16000);
   private probe = new THREE.PerspectiveCamera(55, W / H, 4, 16000);
   readonly boat = new THREE.Group();
+  readonly boatShadow: THREE.Mesh; // on the water under the boat while it is in the air
   readonly angler = new THREE.Group(); // turns to face the cast
   readonly rod = new THREE.Group(); // tilts with each stroke
   readonly fly: THREE.Mesh;
@@ -112,6 +115,12 @@ export class LakeWorld {
           tree.position.set(k.x + dx, hh / 2 + 5, k.y + dz);
           s.add(tree);
         }
+      } else if (k.kind === 'log') {
+        // Lying along the lagoon wall.
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(LOG_HEIGHT * 0.55, LOG_HEIGHT * 0.55, 19, 6).rotateZ(Math.PI / 2), lambert(C.log));
+        log.position.set(k.x, LOG_HEIGHT * 0.45, k.y);
+        log.rotation.y = -Math.atan2(k.y - LAGOON.y, k.x - LAGOON.x) + Math.PI / 2;
+        s.add(log);
       } else {
         const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(k.r * 1.12).scale(1, 0.75, 1), lambert(C.rock));
         rock.position.set(k.x, k.r * 0.2, k.y);
@@ -131,6 +140,20 @@ export class LakeWorld {
         s.add(fl);
       }
     });
+
+    // Ramps: a wedge you drive up, and a stripe so you can see which way it points.
+    for (const m of RAMPS) {
+      const J = TUNING.jump;
+      const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(J.rampLen, 0), new THREE.Vector2(J.rampLen, J.rampHeight)]);
+      const wedge = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: J.rampWidth, bevelEnabled: false }).translate(0, 0, -J.rampWidth / 2), lambert(C.ramp));
+      wedge.position.set(m.x, 0, m.y);
+      wedge.rotation.y = -m.heading;
+      s.add(wedge);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(J.rampLen * 1.02, 0.6, 5).rotateZ(Math.atan2(J.rampHeight, J.rampLen)), flat(C.fly));
+      stripe.position.set(m.x + Math.cos(m.heading) * J.rampLen * 0.5, J.rampHeight * 0.5 + 0.6, m.y + Math.sin(m.heading) * J.rampLen * 0.5);
+      stripe.rotation.y = -m.heading;
+      s.add(stripe);
+    }
 
     // The dock.
     const dock = new THREE.Mesh(new THREE.BoxGeometry(30, 3, 130), lambert(C.wood));
@@ -208,6 +231,10 @@ export class LakeWorld {
     const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 50, 5).translate(0, 25, 0), lambert(C.rod));
     this.rod.add(rodMesh);
     s.add(this.boat);
+
+    this.boatShadow = new THREE.Mesh(down(new THREE.CircleGeometry(1, 12)).scale(22, 1, 10), flat('#2a4d60'));
+    this.boatShadow.visible = false;
+    s.add(this.boatShadow);
 
     this.fly = new THREE.Mesh(new THREE.SphereGeometry(2.2, 6, 5), flat(C.fly));
     this.fly.visible = false;

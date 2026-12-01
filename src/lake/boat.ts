@@ -124,3 +124,21 @@ export function towBoat(b: Boat, face: P | null, dt: number): boolean {
   b.speed = b.vel.x * f.x + b.vel.y * f.y;
   return bonk;
 }
+
+/**
+ * One step in the air: straight on at the speed it took off with, no steering, no
+ * engine. Anything lower than `height` goes by underneath. Returns true if it hit
+ * something tall enough to stop it (the shore, an island, a tall rock).
+ */
+export function flyBoat(b: Boat, dt: number, height: number): boolean {
+  const f = forward(b);
+  const next = { x: b.pos.x + f.x * b.speed * dt, y: b.pos.y + f.y * b.speed * dt };
+  const res = pushOut(next, B.radius, height);
+  b.pos = res.pos;
+  b.vel = { x: f.x * b.speed, y: f.y * b.speed };
+  if (res.hit) {
+    b.speed *= 0.4;
+    return true;
+  }
+  return false;
+}

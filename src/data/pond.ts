@@ -1,4 +1,4 @@
-// What lives in the lake. Plain data. Ordinary fish are a quick yank (fight: null).
+// What lives in the lake. Plain data. Ordinary fish get a little fight (fight: null; see `mini`).
 // Rare fish and monsters get the full rhythm fight; `fight` is its shape.
 
 import type { Size } from './fish';
@@ -31,12 +31,9 @@ export interface PondSpecies {
   fight: PatternCfg | null;
   voice?: Voice; // rare creatures only: what its melody sounds like
   /**
-   * Ordinary fish only. Each kind teaches one move of the big fights, two ways:
-   * `yank` is its rhythm for the one-button lane (a number is a click on that beat; a
-   * pair is [start, length], a hold). `mini` is the phrases its miniature fight is made
-   * of (see data/fish.ts PHRASES).
+   * Ordinary fish only. Each kind teaches one move of the big fights: `mini` is the
+   * phrases its miniature fight is made of (see data/fish.ts PHRASES).
    */
-  yank?: (number | [number, number])[];
   mini?: Record<string, number>;
   teaches?: string;
 }
@@ -54,7 +51,6 @@ export interface Voice {
 const list: PondSpecies[] = [
   {
     key: 'bluegill', name: 'Bluegill', kind: 'common', tier: 'small', cm: [12, 20], fight: null,
-    yank: [0, 1, 2, 3],
     mini: { q4: 1 },
     teaches: 'taps',
     blurb: 'Round, keen, everywhere.',
@@ -62,7 +58,6 @@ const list: PondSpecies[] = [
   },
   {
     key: 'perch', name: 'Yellow Perch', kind: 'common', tier: 'small', cm: [15, 28], fight: null,
-    yank: [0, 0.5, 1, 2, 2.5, 3],
     mini: { trip: 1 },
     teaches: 'triplets',
     blurb: 'Stripes and an attitude.',
@@ -70,7 +65,6 @@ const list: PondSpecies[] = [
   },
   {
     key: 'pumpkinseed', name: 'Pumpkinseed', kind: 'common', tier: 'small', cm: [10, 18], fight: null,
-    yank: [[0, 1.5], [2, 1.5]],
     mini: { run2: 1 },
     teaches: 'holds',
     blurb: 'Small, orange, proud of it.',
@@ -110,6 +104,13 @@ const list: PondSpecies[] = [
     look: { len: 54, girth: 9, body: '#a2523c', belly: '#e6c9a0', fin: '#6e2f2a', extras: ['tusks', 'spikes'] },
     fight: { beats: 48, jumps: 4, phrases: { q4: 1, dbl: 2, dbl2: 2, trip: 3, gallop: 3, run3: 2, runrun: 2 } },
     voice: { wave: 'square', octave: 4, ring: 0.09, harmony: 2, vol: 0.07 },
+  },
+  {
+    key: 'kickflipper', name: 'Kickflipper', kind: 'monster', tier: 'large', cm: [70, 110],
+    blurb: 'Lives where only show-offs can get to. Lands every trick it tries.',
+    look: { len: 36, girth: 8, body: '#e2503a', belly: '#f4d06a', fin: '#2b2d36', extras: ['spikes'] },
+    fight: { beats: 40, jumps: 5, phrases: { q4: 1, dbl: 2, trip: 3, gallop: 2, run2: 2, runrun: 1 } },
+    voice: { wave: 'sawtooth', octave: 3, ring: 0.1, harmony: 2, vol: 0.08 },
   },
   {
     key: 'lanternjaw', name: 'Lanternjaw', kind: 'monster', tier: 'large', cm: [180, 300],

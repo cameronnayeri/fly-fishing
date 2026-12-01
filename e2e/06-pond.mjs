@@ -55,6 +55,35 @@ const state = (p) => p.evaluate(() => window.__game.lake.debug());
   await p.close();
 }
 
+// Jumps and tricks: drive at the first ramp, boosting, and trick on every beat in the air.
+{
+  const p = await open(b, '?scene=pond&seed=3&ramp=0&back=420&bot=jump&boost=triple');
+  let d = await state(p);
+  for (let i = 0; i < 80 && !d.lastJump; i++) {
+    await sleep(150);
+    d = await state(p);
+  }
+  check(d.jumps >= 1, 'driving fast off a ramp is a jump');
+  check(d.maxAir > 30, `the boat really leaves the water (${Math.round(d.maxAir)} up)`);
+  check(d.lastJump && d.lastJump.clean && d.lastJump.tricks >= 1, `tricks on the beat land clean (${d.lastJump?.tricks} tricks)`);
+  check(d.boat.inLake && d.mode === 'drive', 'and it carries on driving on the water');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
+// The lagoon: jump in over the wall from the outer ramp, and out again from the inner one.
+for (const [ramp, wantIn] of [[4, true], [5, false]]) {
+  const p = await open(b, `?scene=pond&seed=3&ramp=${ramp}&back=120&speed=250&bot=drive`);
+  let d = await state(p);
+  for (let i = 0; i < 40 && !d.lastJump; i++) {
+    await sleep(150);
+    d = await state(p);
+  }
+  check(d.lastJump && d.lastJump.inLagoon === wantIn, wantIn ? 'a jump off the outer ramp lands inside the lagoon' : 'a jump off the inner ramp lands back out on the lake');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
 // Casting again with the line already on the water reaches farther.
 {
   const p = await open(b, '?scene=pond&seed=3&near=7&species=pike');
@@ -142,7 +171,7 @@ async function untilCard(p, secs) {
     maxView = Math.max(maxView, d.view);
   }
   check(seen.has('cast') && seen.has('fish'), 'the bot cast on the beat and the fly landed');
-  check(seen.has('mini') || seen.has('quick'), 'an ordinary fish gets its own small game');
+  check(seen.has('mini'), 'an ordinary fish gets its little fight');
   check(d.last && d.last.landed && d.last.species === 'bluegill' && d.caught === 1, 'the bluegill is in the boat');
   check(!seen.has('card'), 'with no card to click through');
   check(maxView === 0, 'the camera never left the boat for an ordinary fish');
@@ -176,9 +205,9 @@ async function untilCard(p, secs) {
 
 // The small-fish test from the menu, in both versions, for the fish that teaches holds
 // and the one that teaches triplets.
-for (const small of ['mini', 'lane']) {
-  for (const species of ['pumpkinseed', 'perch']) {
-    const p = await open(b, `?scene=pondsmall&seed=4&small=${small}&species=${species}&bot=loop`);
+for (const small of ['mini']) {
+  for (const species of ['pumpkinseed', 'perch', 'bluegill']) {
+    const p = await open(b, `?scene=pondsmall&seed=4&species=${species}&bot=loop`);
     const seen = new Set();
     let d = await state(p);
     for (let i = 0; i < 150 && d.caught < 2; i++) {
@@ -186,15 +215,15 @@ for (const small of ['mini', 'lane']) {
       d = await state(p);
       seen.add(d.mode);
     }
-    check(d.small === small && seen.has(small === 'mini' ? 'mini' : 'quick'), `small fish, ${small}: the ${species} is played in that game`);
-    check(d.caught >= 2 && d.last.landed && d.last.species === species, `small fish, ${small}: the bot lands the ${species}, and then another`);
+    check(seen.has('mini'), `small fish: the ${species} gets its little fight`);
+    check(d.caught >= 2 && d.last.landed && d.last.species === species, `small fish: the bot lands the ${species}, and then another`);
     check(d.view === 0 && !seen.has('card') && !seen.has('fight'), 'with no camera move and no card');
     check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
     await p.close();
   }
 }
 {
-  const p = await open(b, '?scene=pondsmall&seed=4&small=mini&bot=fightIdle');
+  const p = await open(b, '?scene=pondsmall&seed=4&bot=fightIdle');
   await sleep(9000);
   const d = await state(p);
   check(d.caught === 0 && d.last && d.last.landed === false, 'small fish: doing nothing loses it');

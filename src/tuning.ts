@@ -186,15 +186,27 @@ export const TUNING = {
     noteScale: 1.6, // how much bigger than the river's the fight notes are, to suit the big swings
   },
 
+  jump: {
+    minSpeed: 90, // a ramp only launches the boat at this speed or more
+    perBeat: 100, // every this much speed above that is another beat in the air
+    maxBeats: 4, // the most beats a jump can last
+    fill: 0.8, // a jump lasts at least this fraction of its beats, then lands on the next beat
+    gravity: 500, // how high it goes for its airtime (higher = a flatter, faster arc)
+    rampLen: 44, // how long a ramp is, along the way it points
+    rampWidth: 36, // and how wide
+    rampHeight: 11, // how high its far end is
+    landKick: 45, // speed added per clean trick on landing
+    chainBonus: 0.25, // each clean trick jump straight after another adds this much to the next landing kick
+    chainBeats: 4, // beats you have to launch again for it to count as a chain
+    wipeout: 0.3, // what is left of your speed after a sloppy landing
+  },
+
   quick: {
-    mode: 'mini' as 'mini' | 'lane', // which small-fish game you start with (V switches in the game)
-    miniBeats: 8, // MINI: how long an ordinary fish's little fight is (a big one gets a bar more, with a jump)
-    miniSpeed: 300, // MINI: how far apart its notes may be (px per second). Gentler than the big fights
-    startBeats: 3, // beats between setting the hook and the first click of the fish's rhythm
-    beats: 3, // (fallback) clicks to land a fish that has no rhythm of its own in data/pond.ts
-    bigAt: 0.7, // a fish in the top part of its size range fights for a second bar
+    miniBeats: 8, // how long an ordinary fish's little fight is (a big one gets a bar more, with a jump)
+    miniSpeed: 300, // how far apart its notes may be (px per second). Gentler than the big fights
+    startBeats: 3, // beats between setting the hook and the first note of a small fish's little fight
+    bigAt: 0.7, // a fish in the top part of its size range fights a bar longer, with a jump
     toast: 2.6, // seconds the little catch banner stays up
-    missesAllowed: 1, // this many misses and it is still yours; one more and it throws the hook
   },
 
   tying: {

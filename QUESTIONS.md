@@ -65,11 +65,12 @@ Open questions, each with the reading I picked so the build could keep going.
     times round, climbing an octave; say if four runs out too soon.
 25. **Recasting: "a further distance" is 110 past the line that is out,** up to about
     twice a first cast. A first cast is still capped where it was.
-26. **Which small-fish game?** MINI and LANE are both in, V switches. MINI teaches
-    aiming and timing together; LANE teaches timing, holding and letting go but not
-    aiming. When you have a favorite the other goes.
+26. ~~Which small-fish game?~~ Decided: the mini fight. The lane is removed.
 
-## Parked ideas (Cameron's list, 2026-11-30). Not built; none is in the plan yet.
+## Parked ideas (Cameron's list, 2026-11-30)
+
+In progress: jumps and tricks (built, seventh pass), lures and day/night (next in PLAN).
+Still parked: unlockable zones, the frozen zone, the open world.
 
 Written down so they are not lost. Each needs a decision and a plan task before any
 session builds it.
@@ -87,4 +88,11 @@ Notes for whoever plans these: the boat already hops (the boost) and bounces off
 rocks, which is the start of jumping. Tying, shelved, is the natural home for lures.
 The lake is one flat disc; zones, a waterfall and a cave all need the world to stop
 being that, which is the big piece of work in this list.
+27. **"An area you have to trick to get into": the lagoon needs a jump, not a trick.**
+    Requiring a trick on the way in (say, it only lets you in if you land clean) is a
+    small change if you want it stricter.
+28. **SPEC.md section 10 lists "gear" as out.** Lures are next in the plan because you
+    asked for them. Sessions do not edit SPEC.md; say the word and the next one updates it.
+29. **Jumps are fixed ramps for now.** Jumping off any rock, or off waves, would let you
+    trick anywhere. That is a bigger change to how the lake works.
 

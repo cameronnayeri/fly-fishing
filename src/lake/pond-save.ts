@@ -6,7 +6,7 @@ import type { KV } from '../core/save';
 export interface PondCatch {
   species: string; // key into data/pond.ts
   cm: number;
-  accuracy: number; // 0..100 for a fight; 100 for a quick yank
+  accuracy: number; // 0..100
   combo: number;
   at: number;
 }

@@ -179,8 +179,39 @@ future mechanics, which is parked in QUESTIONS.md and not built.
 - [x] 6.3 "Test: small fish" on the menu: a random ordinary fish already on the hook,
       one after another.
 
-**GATE 1 again. Stop.** Cameron plays for 15 minutes. The questions: is driving and casting
-pleasant, is the fight exciting, and is being dragged around funny?
+**GATE 1 (sixth pass, 2026-11-30).** Cameron: keep the mini fight version of the small
+fish. Then start on the parked mechanics, one at a time with a gate after each: jumps and
+tricks first, then lures, then day and night.
+
+### Seventh pass: jumps and tricks
+
+- [x] 7.1 Small fish: the miniature fight only. The rhythm lane, its V switch, its
+      rhythms and its tests are removed.
+- [x] 7.2 Ramps. Hit one at speed and the boat leaves the water. Speed sets the beats in
+      the air (one at cruising, up to four on a full boost), and it always comes down
+      exactly on a beat. In the air it goes over anything lower than it is (rocks, logs),
+      never islands or the shore. The camera rises with it; a shadow marks the water.
+      Done when: unit tests cover airtime, landing on the beat, ramp detection, and
+      clearing rocks; a bot boosting off a ramp leaves the water (browser test).
+- [x] 7.3 Tricks. W, S, A, D on a beat in the air: front flip, backflip, spin left, spin
+      right, one beat each, each a note of the bar's chord. Clean tricks are speed on
+      landing; clean jumps back to back are a chain. A press off the beat, or on the
+      landing beat, is a wipeout.
+      Done when: unit tests cover clean tricks, the landing beat, a double press and an
+      off-beat press; the bot lands a clean trick jump (browser test).
+- [x] 7.4 The lagoon: a pond walled in by logs, with a ramp in and a ramp out. Inside is
+      a new monster, the Kickflipper, which only takes a fly cast from inside the wall.
+      Done when: unit tests show the wall has no gap, a jump with some boost off the
+      outer ramp lands inside and one off the inner ramp lands outside; bots do both
+      (browser test).
+
+**GATE 1 again. Stop.** Cameron plays. The questions: are jumps and tricks fun, do they
+fit the rhythm, and is the lagoon worth the effort of getting into?
+
+### Next, after Cameron's notes (do not start before the gate)
+- Lures that change the rhythm mechanics (design to agree first: how you get them, what
+  each one changes).
+- Day and night (design to agree first: how long a day is, what changes at night).
 
 ## Step 2 (outline only, do not start): the look
 ## Step 3 (outline only): more lake, more monsters, real music
