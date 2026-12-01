@@ -153,7 +153,13 @@ export class IslandWorld {
     this.boat.rotation.set(0, -heading, tilt);
   }
 
-  /** Points the camera from `from` at `to` (world x, height, world y). */
+  /** Where a world point (at `height`) lands on the 480x270 screen. */
+  project(p: P, height: number): { x: number; y: number } {
+    const v = new THREE.Vector3(p.x, height, p.y).project(this.camera);
+    return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
+  }
+
+    /** Points the camera from `from` at `to` (world x, height, world y). */
   aim(from: THREE.Vector3, to: THREE.Vector3, fov: number): void {
     this.camera.position.copy(from);
     this.camera.lookAt(to);

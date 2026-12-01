@@ -26,16 +26,47 @@ const state = (p) => p.evaluate(() => window.__game.island.debug());
   const a = await state(p);
   check(Math.round(a.height / 60) === 8, `it starts on Pine Lake, at height 8 (${Math.round(a.height / 60)})`);
   await p.keyboard.down('KeyW');
-  await p.keyboard.down('ShiftLeft');
   let top = 0;
-  for (let i = 0; i < 40 && top < 22 * 60 - 1; i++) {
+  for (let i = 0; i < 60 && top < 22 * 60 - 1; i++) {
     await sleep(250);
     top = Math.max(top, (await state(p)).height);
   }
-  await p.keyboard.up('ShiftLeft');
   await p.keyboard.up('KeyW');
   check(top >= 22 * 60 - 1, `driving at the falls rides up them to the top (height ${Math.round(top / 60)})`);
   check((await state(p)).onWater, 'still on the water');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
+// The boost from the lake, both kinds, played by a bot on the beat.
+{
+  const p = await open(b, '?scene=island&bot=boost&boost=triple');
+  let top = 0;
+  let triples = 0;
+  for (let i = 0; i < 100 && triples < 4; i++) {
+    await sleep(150);
+    const d = await state(p);
+    top = Math.max(top, d.speed);
+    triples = Math.max(triples, d.triples);
+  }
+  check(triples === 4, `TRIPLE on the island: tap, tap, boost, rest builds the streak to its cap (x${triples})`);
+  check(top > 300, `and the boat goes more than twice as fast (top speed ${Math.round(top)})`);
+  check((await state(p)).onWater, 'still on the water');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+{
+  const p = await open(b, '?scene=island&bot=boost&boost=sling');
+  let top = 0;
+  let streak = 0;
+  for (let i = 0; i < 70 && streak < 3; i++) {
+    await sleep(150);
+    const d = await state(p);
+    top = Math.max(top, d.speed);
+    streak = Math.max(streak, d.streak);
+  }
+  check(streak >= 3, `SLING on the island: wind up, let go on the beat, back to back (x${streak})`);
+  check(top > 300, `and it launches the boat (top speed ${Math.round(top)})`);
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
   await p.close();
 }

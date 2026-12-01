@@ -15,8 +15,9 @@ the file with `?scene=island` on the end).
 - **World size: - and =.** Makes the whole world smaller or bigger around the boat,
   from x0.25 to x2. Smaller feels like a bigger, faster boat. It shows top right and is
   remembered. You can also open at a size with `&scale=0.5`.
-- **SHIFT** is a plain "go faster" here (not the rhythm boost). **R** goes back to the
-  start. The corner map shows where you are; the place name is top left.
+- **The boost works here, both kinds,** just like on the lake: hold W and play SHIFT on
+  the beat; **B** switches triple and sling. The music plays on the island now. **R**
+  goes back to the start. The corner map shows where you are; the place name is top left.
 - Open anywhere with `?scene=island&at=244,112` (a square on the map, x then y).
 
 **What to try (about 10 minutes)**
@@ -25,7 +26,7 @@ the file with `?scene=island` on the end).
 2. Head north up the lake chain and climb the Great Falls into the High Country.
 3. Go round the coast by sea. Does it feel like a place? What is missing first?
 
-Sounds: only the motor putt from the lake. Nothing new to hear.
+Sounds: the lake's motor and boost sounds. Nothing new to hear.
 
 ## Before that (GATE 1 again: day and night)
 
@@ -255,6 +256,16 @@ Nothing.
   negative first time step after slow loads. The pond lagoon jump browser check failed
   twice in a row under load during one verify, then passed in isolation and in two full
   reruns; it looks frame-rate sensitive under a busy machine, worth watching.
+- 2026-11-30, 10.5: the lake's boost on the island (Cameron: "needs the boost mechanics
+  from the main game"). Ported the press handling from lake-scene; spray is 2D bursts
+  for now. SHIFT's plain speed-up and its tuning number removed. Island bot for tests.
+  Also fixed: the lake's jumps moved on frame time but landed on the music clock, so a slow
+  frame shortened them; the flight now moves on the audio clock. The pond lagoon check
+  failing was its setup, not load: from 120 back the boat left the ramp at about 183, a
+  one-beat hop whose length depended on where the beat fell (the earlier negative first
+  frame had been shifting that by luck). It now starts 60 back and takes off at about 215,
+  inside the 200-280 the lagoon is built for. The island bot presses with the beat's exact
+  time even on a late frame, since the island draws slowly in the test browser.
 
 - 2026-11-30 Cameron's new direction: a pure fishing and rhythm fusion, less real and
   more absurd. Third person on a boat you drive, fly casting kept, bird's eye osu fight

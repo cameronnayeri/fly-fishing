@@ -287,6 +287,16 @@ an in game toggle to change the scale of the world?"
 - [x] 10.4 Fixed on the way: the first frame after a slow load could run time backwards
       (a negative time step), which nudged things backwards on start.
 
+Cameron, trying it: "needs the boost mechanics from the main game".
+
+- [x] 10.5 The boost on the island: both kinds from the lake (triple and sling, B
+      switches, shared with the lake's choice), with the music playing for the beat, the
+      chord plucks, streaks, hops and words. SHIFT's plain speed-up is gone.
+      Done when: the boost bot builds a triple streak to its cap and a sling streak of
+      three or more on the island, and the boat goes more than twice as fast (browser test).
+- [x] 10.6 Fixed on the way: a jump on the lake now flies on the music clock (the clock
+      that times its landing), so a slow frame cannot cut it short.
+
 **GATE 1 again. Stop.** Cameron drives the island. The questions: what world size feels
 right, does it feel like a place, and what should come next there (fish, the waterfall
 climb as a challenge, the look)?

@@ -157,6 +157,7 @@ export class LakeScene implements Scene {
   private cleanCatch = false;
   private reachCap: number = TUNING.pond.maxLine; // how far the cast under way may go
   private events: Press[] = [];
+  private airClock = 0; // the audio time the in-air flight has been moved up to
   private hopY = 0; // the boat off the water (a nitro, a launch, a monster landing on it)
   private hopV = 0;
   private toast: { title: string; sub: string; until: number; color: string } | null = null;
@@ -689,6 +690,7 @@ export class LakeScene implements Scene {
 
   private launch(t: number): void {
     this.jump = new Jump(music.timing, save.offset, t, this.boat.speed);
+    this.airClock = t;
     this.jumps++;
     this.triple.reset();
     this.sling.reset();
@@ -726,7 +728,12 @@ export class LakeScene implements Scene {
     }
     this.airY = j.height(t);
     this.maxAir = Math.max(this.maxAir, this.airY);
-    if (flyBoat(this.boat, dt, this.airY)) {
+    // The flight is moved on by the audio clock, the same clock that times the landing,
+    // so a slow frame cannot cut a jump short (frame time is capped; the music is not).
+    const airDt = Math.max(0, Math.min(0.25, Math.min(t, j.landTime) - this.airClock));
+    this.airClock = Math.max(this.airClock, Math.min(t, j.landTime));
+    void dt;
+    if (flyBoat(this.boat, airDt, this.airY)) {
       sfx.stamp();
       shake(3, 0.2);
       this.world.splash(this.boat.pos, 1.6);

@@ -16,26 +16,37 @@
 
 import * as THREE from 'three';
 import { now, sfx } from '../core/audio';
-import { beatAt } from '../core/clock';
+import { beatAt, beatTime } from '../core/clock';
 import { COLORS } from '../core/colors';
-import { frame, rect, text, textR, type Ctx } from '../core/draw';
+import { frame, rect, text, textC, textR, type Ctx } from '../core/draw';
+import { fx } from '../core/fx';
 import type { P } from '../core/geom';
-import { input } from '../core/input';
+import { input, type Press } from '../core/input';
 import { music } from '../core/music';
+import { save } from '../core/save';
 import type { Params, Scene } from '../core/scenes';
-import { H } from '../core/screen';
+import { H, W } from '../core/screen';
 import { islandPushOut, onWater, placeNear, SIZE, SQUARE, startPoint, surfaceAt } from '../data/island';
-import { driveBoat, forward, makeBoat, topSpeed, type Boat, type Collide } from '../lake/boat';
-import { TUNING } from '../tuning';
+import { driveBoat, forward, makeBoat, shove, topSpeed, type Boat, type Collide } from '../lake/boat';
+import { SlingBoost, TripleBoost, type BoostMode } from '../lake/boost';
+import { tripleNotes } from '../lake/voice';
+import { beatPulse } from '../river/flow';
+import { TUNING, type Judgement } from '../tuning';
 import { IslandWorld, mapPicture } from './island-world';
 
 const T = TUNING.island;
 const B = TUNING.boat;
 const SCALE_KEY = 'pond.island.scale'; // remembers the world size in this browser
+const JCOLOR: Record<Judgement, string> = { perfect: COLORS.perfect, good: COLORS.good, miss: COLORS.miss };
+const shake = (amp: number, dur?: number): void => fx.shake(Math.round(amp * TUNING.juice.amount), dur);
+const SAY: Record<BoostMode, string> = {
+  triple: 'BOOST: TRIPLE. Hold W, tap SHIFT on three beats in a row, rest one, go again.',
+  sling: 'BOOST: SLING. Hold W, hold SHIFT to wind up, let go on a beat.',
+};
 
 export class IslandScene implements Scene {
   name = 'island';
-  controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  hold to go faster', '- / =  world smaller / bigger', 'R  back to the start'];
+  controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  boost, on the beat', 'B  switch boost (triple / sling)', '- / =  world smaller / bigger', 'R  back to the start'];
   private world: IslandWorld | null = null;
   private map: HTMLCanvasElement | null = null;
   private boat: Boat = makeBoat({ x: 0, y: 0 }, 0); // in boat space
@@ -49,6 +60,19 @@ export class IslandScene implements Scene {
   private place: string | null = null;
   private bumped = 0;
   private flash = 0; // seconds left showing the world size big
+  // The boost, the same two kinds as on the lake (lake/boost.ts), played to the music.
+  private triple = new TripleBoost(music.timing, 0);
+  private sling = new SlingBoost(music.timing, 0);
+  private boostMode: BoostMode = B.boostMode;
+  private windTick = -1;
+  private lastQuarter = -1;
+  private hopY = 0; // the boat off the water (the boost's hops)
+  private hopV = 0;
+  private hint = '';
+  private hintFor = 0;
+  private bot = false; // ?bot=boost: holds W and plays the boost (browser tests)
+  private botDone = new Set<string>();
+  private botUp: { key: string; at: number }[] = [];
 
   /** Painted-world position of a boat-space point, and back. */
   private toWorld = (p: P): P => ({ x: p.x / this.scale, y: p.y / this.scale });
@@ -78,7 +102,32 @@ export class IslandScene implements Scene {
     this.boat = makeBoat(this.fromWorld(s.pos), s.heading);
     const at = (params.at ?? '').split(',').map(Number);
     if (at.length === 2 && at.every((v) => Number.isFinite(v))) this.boat.pos = this.fromWorld({ x: (at[0] + 0.5) * SQUARE, y: (at[1] + 0.5) * SQUARE });
+    this.triple = new TripleBoost(music.timing, save.offset);
+    this.sling = new SlingBoost(music.timing, save.offset);
+    try {
+      const m = localStorage.getItem('pond.boost'); // shared with the lake
+      if (m === 'triple' || m === 'sling') this.boostMode = m;
+    } catch {
+      // no storage: the default from tuning stands
+    }
+    if (params.boost === 'triple' || params.boost === 'sling') this.boostMode = params.boost;
+    this.bot = params.bot === 'boost';
+    input.botDriving = this.bot;
+    this.botDone.clear();
+    this.botUp = [];
+    this.hopY = this.hopV = 0;
+    this.say(SAY[this.boostMode], 5);
     this.reset(false);
+  }
+
+  exit(): void {
+    music.stop();
+    input.botDriving = false;
+  }
+
+  private say(s: string, secs: number): void {
+    this.hint = s;
+    this.hintFor = secs;
   }
 
   /** Back to the start (R), or just settle the boat and camera where it is. */
@@ -116,20 +165,57 @@ export class IslandScene implements Scene {
   }
 
   update(dt: number): void {
-    for (const p of input.drain()) {
+    const t = now();
+    if (!music.playing) music.start();
+    this.triple.timing = music.timing;
+    this.sling.timing = music.timing;
+    if (this.bot) this.botStep(t);
+    const events = input.drain();
+    for (const p of events) {
       if (p.type !== 'down') continue;
       if (p.key === 'KeyR') this.reset(true);
       if (p.key === 'Minus' || p.key === 'NumpadSubtract' || p.key === 'BracketLeft') this.resize(-1);
       if (p.key === 'Equal' || p.key === 'NumpadAdd' || p.key === 'BracketRight') this.resize(1);
+      if (p.key === 'KeyB') {
+        this.boostMode = this.boostMode === 'triple' ? 'sling' : 'triple';
+        this.triple.reset();
+        this.sling.reset();
+        try {
+          localStorage.setItem('pond.boost', this.boostMode);
+        } catch {
+          // no storage: it lasts until you leave
+        }
+        sfx.click();
+        this.say(SAY[this.boostMode], 4);
+      }
     }
     this.flash = Math.max(0, this.flash - dt);
+    this.hintFor = Math.max(0, this.hintFor - dt);
     const throttle = (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (input.isDown('KeyS', 'ArrowDown') ? 1 : 0);
     const steer = (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) - (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
-    // SHIFT: a boost gear that makes the top speed `turbo` times cruising.
-    const turbo = input.isDown('ShiftLeft', 'ShiftRight') && throttle > 0;
-    const gear = turbo ? Math.min(B.boostLevels, (B.boostLevels * B.maxSpeed * (T.turbo - 1)) / (B.boostSpeed - B.maxSpeed)) : 0;
-    if (driveBoat(this.boat, throttle, steer, dt, 1, 0, gear, B.coast, this.collide)) this.bumped = 0.4;
+    this.playBoost(events, throttle, t);
+    const beatNow = beatAt(music.timing, t, save.offset);
+    const surge = beatPulse(beatNow, B.surge); // the engine pulses with the beat, as on the lake
+    const coast = this.boostMode === 'triple' ? B.tripleCoast : B.slingCoast;
+    if (driveBoat(this.boat, throttle, steer, dt, surge, 0, 0, coast, this.collide)) {
+      this.bumped = 0.4;
+      if (Math.abs(this.boat.speed) > 60) {
+        sfx.stamp();
+        shake(2, 0.2);
+      }
+    }
+    this.boat.boosting = this.boat.speed > B.maxSpeed + 20;
     this.bumped = Math.max(0, this.bumped - dt);
+    // The boost's hops.
+    if (this.hopY > 0 || this.hopV > 0) {
+      this.hopV -= 620 * dt;
+      this.hopY += this.hopV * dt;
+      if (this.hopY <= 0) {
+        this.hopY = 0;
+        this.hopV = 0;
+        shake(2, 0.15);
+      }
+    }
 
     // Riding the water: up a waterfall at a climb, down one under gravity.
     const target = this.surface(this.boat.pos);
@@ -142,12 +228,16 @@ export class IslandScene implements Scene {
       if (this.y === target) this.fall = 0;
     }
 
-    // The motor putts on the half beat while the throttle is on, like on the lake.
-    const half = Math.floor(beatAt(music.timing, now()) * 2);
+    // The motor putts on the half beat while the throttle is on, like on the lake;
+    // boosting, it doubles up to sixteenths.
+    const half = Math.floor(beatNow * 2);
     if (half !== this.lastHalf) {
       this.lastHalf = half;
       if (throttle !== 0) sfx.putt();
     }
+    const q = Math.floor(beatNow * 4);
+    if (this.boat.boosting && q % 2 === 1 && q !== this.lastQuarter) sfx.putt();
+    this.lastQuarter = q;
     this.place = placeNear(this.toWorld(this.boat.pos));
     this.placeCamera(dt);
   }
@@ -171,7 +261,123 @@ export class IslandScene implements Scene {
     const fast = Math.max(0, (this.boat.speed - B.maxSpeed) / (topSpeed(B.boostLevels) - B.maxSpeed));
     w.aim(this.cam, this.look, TUNING.camera.fov + TUNING.camera.boostFov * Math.min(1, fast));
     const tilt = this.fall > 0 ? -0.25 : 0; // nose down going over a falls
-    w.placeBoat(p, this.y, this.boat.heading, tilt);
+    w.placeBoat(p, this.y + this.hopY, this.boat.heading, tilt);
+  }
+
+  // ------------------------------------------------------------------ the boost (as on the lake)
+
+  /** Where the boat's head is on screen, for the words a boost puts up. */
+  private headPos(): { x: number; y: number } {
+    const s = this.world!.project(this.boat.pos, this.y + 34);
+    return { x: Math.max(40, Math.min(W - 40, s.x - 58)), y: Math.max(30, Math.min(H - 60, s.y)) };
+  }
+
+  private playBoost(events: Press[], throttle: number, t: number): void {
+    if (throttle <= 0) {
+      this.triple.reset();
+      this.sling.reset();
+    }
+    const at = this.headPos();
+    const fizzle = (word: string): void => {
+      sfx.tangle();
+      shake(1, 0.15);
+      fx.word(at.x, at.y, word, COLORS.miss, { dur: 0.5 });
+    };
+    for (const p of events) {
+      if (p.key !== 'ShiftLeft' && p.key !== 'ShiftRight') continue;
+      if (throttle <= 0) {
+        if (p.type === 'down') this.say('Hold W first, then SHIFT to boost.', 2);
+        continue;
+      }
+      if (this.boostMode === 'triple') {
+        if (p.type !== 'down') continue;
+        const r = this.triple.press(p.time);
+        if (!r) continue;
+        if (r.j === 'miss') {
+          fizzle('sputter');
+          continue;
+        }
+        shove(this.boat, this.triple.kick(r));
+        // The triple spells out the chord the music is on, one note at a time, and every
+        // triple in a streak starts a step higher. The boost rings the whole chord.
+        const notes = tripleNotes(r.beat, r.streak);
+        const when = beatTime(music.timing, r.beat);
+        sfx.pluck([notes[r.step - 1]], 0.13, when);
+        if (r.step === 3) {
+          sfx.pluck([notes[0], notes[1], notes[2] * 2], 0.07, when);
+          sfx.rush();
+          const top = r.streak >= B.tripleCap;
+          this.boostFx(8 + r.streak * 2, true, top ? 'MAX BOOST' : r.streak > 1 ? `BOOST x${r.streak}` : 'BOOST', top ? COLORS.perfect : JCOLOR[r.j]);
+        } else {
+          this.hopV = B.hop * (r.step === 1 ? 0.3 : 0.5);
+          this.hopY = 0.01;
+          this.boostFx(r.step * 2, false, r.step === 1 ? 'one' : 'two', JCOLOR[r.j]);
+        }
+      } else if (p.type === 'down') {
+        this.sling.down(p.time);
+        this.windTick = -1;
+      } else {
+        const r = this.sling.up(p.time);
+        if (!r) continue;
+        if (r.j === 'miss') {
+          fizzle('fizzle');
+          continue;
+        }
+        shove(this.boat, this.sling.speed(r.power, r.streak));
+        this.boostFx(r.power * 3 + r.streak, r.power >= 3, r.streak > 1 ? `LAUNCH x${r.streak}` : 'LAUNCH', JCOLOR[r.j]);
+      }
+    }
+    if (this.boostMode === 'triple' && this.triple.tick(t)) fx.word(at.x, at.y, 'lost the beat', COLORS.dim, { dur: 0.5 });
+    // Winding up: a click on every beat held.
+    if (this.sling.charging) {
+      const held = this.sling.held(t);
+      if (Math.floor(held) !== this.windTick) {
+        this.windTick = Math.floor(held);
+        sfx.ratchet(held / B.slingMax);
+        shake(1, 0.08);
+      }
+    }
+  }
+
+  /** Everything a boost surge sets off. `n` is how big it is. */
+  private boostFx(n: number, big: boolean, label: string, color: string): void {
+    const size = Math.min(12, n);
+    if (this.boostMode === 'sling') sfx.pump(n % 8);
+    shake(1 + size * 0.2 + (big ? 2 : 0), 0.15);
+    const at = this.headPos();
+    // spray off the stern, drawn on the screen (the island has no 3D splashes yet)
+    const stern = this.world!.project(this.boat.pos, this.y + 4);
+    fx.burst(stern.x, stern.y + 6, 8 + size * 2, '#e4f1f5', { speed: 60 + size * 8, up: 50, life: 0.5 });
+    if (big) {
+      this.hopV = B.hop;
+      this.hopY = 0.01;
+    }
+    fx.word(at.x, at.y - 6, label, color, { big, dur: big ? 0.7 : 0.4 });
+  }
+
+  /** A scripted player for the browser tests: holds W and plays the boost on the beat. */
+  private botStep(t: number): void {
+    const off = save.offset;
+    for (const r of this.botUp.filter((r) => t >= r.at)) input.release(r.key, t);
+    this.botUp = this.botUp.filter((r) => t < r.at);
+    if (!input.isDown('KeyW')) input.press('KeyW', t);
+    // The latest beat that has arrived. Presses carry that beat's exact time, so a slow
+    // frame (this world is a lot to draw) still plays it on the beat, as a key press would.
+    const beat = Math.floor(beatAt(music.timing, t + 0.004, off));
+    const due = beatTime(music.timing, beat) + off;
+    if (t - due > 0.4 || this.botDone.has('b' + beat)) return;
+    this.botDone.add('b' + beat);
+    if (this.boostMode === 'triple') {
+      // three beats on, one off, round and round
+      if (beat % 4 !== 0) {
+        input.press('ShiftLeft', due);
+        this.botUp.push({ key: 'ShiftLeft', at: t + 0.05 });
+      }
+    } else if (beat % 2 === 0) {
+      // wind up for two beats and let go on the beat
+      if (input.isDown('ShiftLeft')) input.release('ShiftLeft', due);
+      input.press('ShiftLeft', due + 0.02);
+    }
   }
 
   draw(c: Ctx): void {
@@ -196,6 +402,10 @@ export class IslandScene implements Scene {
     const size = `world size x${this.scale}`;
     textR(c, this.flash > 0 ? `${size}   - smaller   = bigger` : size, 474, 18, this.flash > 0 ? COLORS.accent : COLORS.dim);
     if (this.bumped > 0) text(c, 'bump', 8, 20, COLORS.dim);
+    const streak = this.boostMode === 'triple' ? this.triple.streak : this.sling.streak;
+    textR(c, `boost: ${this.boostMode}${streak > 1 ? '  x' + streak : ''}   B switches`, 474, 28, COLORS.dim);
+    if (this.hintFor > 0) textC(c, this.hint, (W + T.mapSize + 12) / 2, H - 22, COLORS.text); // centred beside the corner map
+    fx.draw(c);
   }
 
   view(): { scene: THREE.Scene; camera: THREE.Camera } | null {
@@ -203,8 +413,8 @@ export class IslandScene implements Scene {
   }
 
   /** For the browser tests. Positions and heights are in painted-world units. */
-  debug(): { x: number; y: number; height: number; speed: number; onWater: boolean; place: string | null; scale: number } {
+  debug(): { x: number; y: number; height: number; speed: number; onWater: boolean; place: string | null; scale: number; boost: BoostMode; triples: number; streak: number } {
     const at = this.toWorld(this.boat.pos);
-    return { x: at.x, y: at.y, height: this.y / this.scale, speed: this.boat.speed, onWater: onWater(at), place: this.place, scale: this.scale };
+    return { x: at.x, y: at.y, height: this.y / this.scale, speed: this.boat.speed, onWater: onWater(at), place: this.place, scale: this.scale, boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak };
   }
 }

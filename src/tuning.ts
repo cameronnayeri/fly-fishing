@@ -228,7 +228,6 @@ export const TUNING = {
   island: {
     square: 200, // game units per square of the painted map (the test pond is 26 squares across)
     heightStep: 60, // game units per height step on the map (so the top of the mountains, 60, is 3600 up)
-    turbo: 2.4, // how much faster holding SHIFT drives (a plain speed-up for getting around, not the rhythm boost)
     climb: 520, // how fast the boat rides up a waterfall (units per second)
     gravity: 900, // how fast it drops down one
     fogNear: 6000, // fog starts this far away

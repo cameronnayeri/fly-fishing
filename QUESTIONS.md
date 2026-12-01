@@ -120,5 +120,5 @@ being that, which is the big piece of work in this list.
     heights with everything else.
 39. **The start mark moved** a few squares, from in front of the start pier to beside it,
     so the boat does not start facing a wall of boards. The painter has the new spot too.
-40. **SHIFT on the island is a plain speed-up,** not the triple boost. Bringing the
-    rhythm boost (and ramps, jumps) over is part of moving the lake's game onto the island.
+40. **The boost is on the island now; ramps and jumps are not.** The painter's ramp marks
+    are not built yet. Bringing ramps over is part of moving the lake's game onto the island.

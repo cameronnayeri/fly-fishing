@@ -73,7 +73,10 @@ const state = (p) => p.evaluate(() => window.__game.lake.debug());
 
 // The lagoon: jump in over the wall from the outer ramp, and out again from the inner one.
 for (const [ramp, wantIn] of [[4, true], [5, false]]) {
-  const p = await open(b, `?scene=pond&seed=3&ramp=${ramp}&back=120&speed=250&bot=drive`);
+  // Starting 60 back at 250, the boat leaves the ramp at about 215, inside the 200-280 the
+  // lagoon jumps are built for. (From 120 back it slowed to about 183, a one-beat hop whose
+  // length then depended on where the beat fell, so the check passed or failed by luck.)
+  const p = await open(b, `?scene=pond&seed=3&ramp=${ramp}&back=60&speed=250&bot=drive`);
   let d = await state(p);
   for (let i = 0; i < 40 && !d.lastJump; i++) {
     await sleep(150);
