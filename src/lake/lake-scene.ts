@@ -2297,7 +2297,7 @@ export class LakeScene implements Scene {
       // Only the notes and the meter: the same things a big fight shows, and nothing else.
       const held = input.isDown(...HIT_KEYS);
       const following = held && dist({ x: input.x, y: input.y }, this.fight.fishAt(t)) <= F.followRadius * TUNING.pond.noteScale * this.lure.noteScale;
-      drawFight(c, this.fight, t, { size: 'small', held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale * this.lure.noteScale });
+      drawFight(c, this.fight, t, { size: 'small', held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale * this.lure.noteScale, fade: !!this.hooked?.sp.fades });
     }
     if (this.mode === 'fight' && this.fight && this.hooked) {
       const fight = this.fight;
@@ -2331,7 +2331,7 @@ export class LakeScene implements Scene {
       const held = input.isDown(...HIT_KEYS);
       const fishAt = fight.fishAt(t);
       const following = held && dist({ x: input.x, y: input.y }, fishAt) <= F.followRadius * TUNING.pond.noteScale * this.lure.noteScale;
-      drawFight(c, fight, t, { size: this.hooked.sp.tier, held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale * this.lure.noteScale });
+      drawFight(c, fight, t, { size: this.hooked.sp.tier, held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale * this.lure.noteScale, fade: !!this.hooked?.sp.fades });
       // What is it? You find out as you win it.
       const caught = fight.caught();
       const sp = this.hooked.sp;
@@ -2505,9 +2505,29 @@ export class LakeScene implements Scene {
       const f = this.fight;
       const fish = f.fishAt(t);
       input.move(fish.x, fish.y);
+      const b = f.beat(t);
+      for (const n of f.notes) {
+        if ((n.kind !== 'roll' && n.kind !== 'spin') || b < n.beat - 0.1 || b > n.end + 0.1) continue;
+        if (n.kind === 'spin') {
+          // round and round, a turn a beat
+          const a = b * Math.PI * 2;
+          input.move(n.x + Math.cos(a) * 24, n.y + Math.sin(a) * 24);
+        }
+      }
       f.notes.forEach((n, i) => {
         const id = `n${this.fightsStarted}:${i}`;
-        if (n.kind === 'jump' || this.botDone.has(id)) return;
+        if (n.kind === 'jump' || n.kind === 'spin' || this.botDone.has(id)) return;
+        if (n.kind === 'roll') {
+          // a drumroll: hit four times a beat while it lasts
+          const b = f.beat(t);
+          if (b < n.beat || b > n.end) return;
+          const hit = Math.floor((b - n.beat) * 4);
+          if (!this.botDone.has(id + ':' + hit)) {
+            this.botDone.add(id + ':' + hit);
+            tap('KeyZ', t, 0.02);
+          }
+          return;
+        }
         const due = f.timeOf(n.beat) + off;
         if (t >= due - 0.004) {
           this.botDone.add(id);
@@ -2567,6 +2587,11 @@ export class LakeScene implements Scene {
         tap('KeyZ', due);
       }
     }
+  }
+
+  /** The kinds of note in the fight under way (for the tests). */
+  noteKinds(): string[] {
+    return [...new Set((this.fight?.notes ?? []).map((n) => n.kind))];
   }
 
   /** What the tests read. */

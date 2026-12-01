@@ -20,7 +20,9 @@ import { along, dist, hashStr, insideWith, lerpP, pathLength, pickWeighted, rng,
 export type Note =
   | { kind: 'tap'; beat: number; x: number; y: number; net?: boolean; n: number }
   | { kind: 'run'; beat: number; end: number; path: P[]; n: number; back?: boolean; still?: boolean }
-  | { kind: 'jump'; beat: number; x: number; y: number; n: number };
+  | { kind: 'jump'; beat: number; x: number; y: number; n: number }
+  | { kind: 'roll'; beat: number; end: number; x: number; y: number; n: number } // hit as many times as you can until `end`
+  | { kind: 'spin'; beat: number; end: number; x: number; y: number; n: number }; // circle the mouse round it until `end`
 
 export interface PatternInput {
   species: string;
@@ -46,7 +48,7 @@ export interface PatternInput {
 /** Where a note starts and ends, for chaining moves. */
 export const noteStart = (n: Note): P => (n.kind === 'run' ? n.path[0] : { x: n.x, y: n.y });
 export const noteEnd = (n: Note): P => (n.kind === 'run' ? n.path[n.path.length - 1] : { x: n.x, y: n.y });
-export const noteEndBeat = (n: Note): number => (n.kind === 'run' ? n.end : n.beat);
+export const noteEndBeat = (n: Note): number => ('end' in n ? n.end : n.beat);
 
 export function seedFor(species: string, size: Size, extra = 0): number {
   return hashStr(`${species}:${size}:${extra}`);
@@ -161,6 +163,16 @@ export function generatePattern(inp: PatternInput): Note[] {
         lastBeat = beat;
         continue;
       }
+      if (ev.kind === 'roll' || ev.kind === 'spin') {
+        // The fish stops in one place for the length of it: a step away, like a tap.
+        const len = ev.len ?? 2;
+        if (notes.length === 0) pos = start;
+        else if (sw) pos = swingFrom(pos, maxD);
+        else pos = stepFrom(pos, Math.min(34, maxD * 0.5), Math.min(110, maxD), anchor, range);
+        notes.push({ kind: ev.kind, beat, end: beat + len, x: pos.x, y: pos.y, n });
+        lastBeat = beat + len;
+        continue;
+      }
       if (ev.kind === 'tap') {
         // Near the end a fish that is still far from the net is hauled in, not left to shake in place.
         // With swings, only a note squeezed in on the half beat is a stutter on the spot. Everything on the beat is a swing.
@@ -264,6 +276,7 @@ export function fishPosAt(notes: Note[], beat: number, start: P): P {
       return { x: prevEnd.x + (to.x - prevEnd.x) * e, y: prevEnd.y + (to.y - prevEnd.y) * e };
     }
     if (n.kind === 'run' && beat <= n.end) return along(n.path, (beat - n.beat) / (n.end - n.beat));
+    if ((n.kind === 'roll' || n.kind === 'spin') && beat <= n.end) return { x: n.x, y: n.y };
     prevEnd = noteEnd(n);
     prevBeat = noteEndBeat(n);
   }

@@ -8,7 +8,7 @@ export type Size = 'small' | 'medium' | 'large';
 
 export interface PhraseEvent {
   at: number; // beat inside the phrase (0 to 3.5)
-  kind: 'tap' | 'run' | 'jump';
+  kind: 'tap' | 'run' | 'jump' | 'roll' | 'spin'; // roll: hit as many times as you can; spin: circle the fish
   len?: number; // runs: how many beats the run lasts
   move: 'shake' | 'dart' | 'none'; // shake = small head shake, dart = a real move
   back?: boolean; // runs: out along the track and straight back down it (an echo run)
@@ -32,6 +32,8 @@ const tap = (at: number, move: 'shake' | 'dart' = 'dart'): PhraseEvent => ({ at,
 const run = (at: number, len: number): PhraseEvent => ({ at, kind: 'run', len, move: 'dart' });
 const echo = (at: number, len: number): PhraseEvent => ({ at, kind: 'run', len, move: 'dart', back: true });
 const hold = (at: number, len: number): PhraseEvent => ({ at, kind: 'run', len, move: 'none', still: true });
+const roll = (at: number, len: number): PhraseEvent => ({ at, kind: 'roll', len, move: 'dart' });
+const spin = (at: number, len: number): PhraseEvent => ({ at, kind: 'spin', len, move: 'dart' });
 
 export const PHRASES: Record<string, Phrase> = {
   // quarter notes
@@ -66,6 +68,12 @@ export const PHRASES: Record<string, Phrase> = {
   lone: { name: 'lone', events: [tap(0)] },
   hold3: { name: 'hold3', events: [hold(0, 3)] },
   slow: { name: 'slow', events: [tap(0), tap(3)] },
+  // Valley Town: drumrolls, as many hits as you can while it lasts.
+  roll2: { name: 'roll2', events: [tap(0), roll(1, 2)] },
+  roll3: { name: 'roll3', events: [roll(0, 3)] },
+  // The Mountain: whirlpools, circle the fish with the mouse.
+  spin2: { name: 'spin2', events: [tap(0), spin(1, 2)] },
+  spin3: { name: 'spin3', events: [spin(0, 3)] },
 };
 
 export const FISH: Record<string, Species> = {

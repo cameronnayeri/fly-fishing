@@ -87,6 +87,8 @@ export const TUNING = {
     hitRadius: 13, // px: how close the cursor must be to a note
     followRadius: 17, // px: how close the cursor must stay to the fish during a run
     noteRadius: 10, // px: drawn size of a note
+    rollPerBeat: 3, // drumrolls: hits a beat for a perfect (half that is good)
+    spinPerBeat: 0.5, // whirlpools: turns of the mouse round the fish a beat for a perfect (half that is good)
     maxSpeed: 250, // px per second the generator assumes a player can move the mouse
     startDelayBeats: 2, // whole beats between setting the hook and the first note. 1 is almost instant, 4 is a full bar of breathing room
     releaseLate: 0.12, // seconds after the jump beat you may still be letting go

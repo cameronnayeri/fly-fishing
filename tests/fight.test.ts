@@ -148,3 +148,65 @@ describe('fight', () => {
     expect(f.maxCombo).toBe(2);
   });
 });
+
+describe('the island moves', () => {
+  const roll: Note[] = [
+    { kind: 'roll', beat: 0, end: 2, x: 100, y: 100, n: 1 },
+    { kind: 'tap', beat: 4, x: 200, y: 100, net: true, n: 2 },
+  ];
+  const rollWith = (hits: number) => {
+    const f = new Fight(roll, timing, 0, 0, 0, { x: 100, y: 100 });
+    for (let k = 0; k < hits; k++) f.press(beatTime(timing, (k * 2) / Math.max(1, hits)), { x: 0, y: 0 }); // anywhere on screen
+    for (let t = 0; t < beatTime(timing, 3); t += 1 / 120) f.tick(t, { x: 0, y: 0 }, false);
+    return f.states[0].result;
+  };
+  it('a drumroll is judged on how many hits it got while it lasted', () => {
+    const need = 2 * TUNING.fight.rollPerBeat;
+    expect(rollWith(need)).toBe('perfect');
+    expect(rollWith(Math.ceil(need / 2))).toBe('good');
+    expect(rollWith(1)).toBe('miss');
+  });
+  it('hits during a drumroll never count as misses of anything else', () => {
+    const f = new Fight(roll, timing, 0, 0, 0, { x: 100, y: 100 });
+    for (let k = 0; k < 12; k++) f.press(beatTime(timing, k / 6), { x: 0, y: 0 });
+    expect(f.combo).toBe(0);
+    expect(f.hold).toBe(TUNING.fight.hold.start);
+  });
+
+  const spin: Note[] = [
+    { kind: 'spin', beat: 0, end: 2, x: 100, y: 100, n: 1 },
+    { kind: 'tap', beat: 4, x: 200, y: 100, net: true, n: 2 },
+  ];
+  const spinAt = (turnsPerBeat: number) => {
+    const f = new Fight(spin, timing, 0, 0, 0, { x: 100, y: 100 });
+    for (let t = 0; t < beatTime(timing, 3); t += 1 / 240) {
+      const a = f.beat(t) * Math.PI * 2 * turnsPerBeat;
+      f.tick(t, { x: 100 + Math.cos(a) * 25, y: 100 + Math.sin(a) * 25 }, false);
+    }
+    return f.states[0].result;
+  };
+  it('a whirlpool is judged on how far round the fish the mouse went', () => {
+    expect(spinAt(TUNING.fight.spinPerBeat * 1.2)).toBe('perfect');
+    expect(spinAt(TUNING.fight.spinPerBeat * 0.6)).toBe('good');
+    expect(spinAt(0)).toBe('miss');
+  });
+
+  it('every kind of note is reachable and in order in the island fights', async () => {
+    const { POND, POND_ORDER } = await import('../src/data/pond');
+    const { noteEndBeat } = await import('../src/fight/patterns');
+    let rolls = 0;
+    let spins = 0;
+    for (const key of POND_ORDER) {
+      const sp = POND[key];
+      if (!sp.fight) continue;
+      for (let seed = 1; seed <= 20; seed++) {
+        const notes = generatePattern({ species: key, size: sp.tier, bpm: 110, seed, start: { x: 240, y: 120 }, cfg: sp.fight });
+        for (let i = 1; i < notes.length; i++) expect(notes[i].beat).toBeGreaterThanOrEqual(noteEndBeat(notes[i - 1]) - 1e-9);
+        rolls += notes.filter((n) => n.kind === 'roll').length;
+        spins += notes.filter((n) => n.kind === 'spin').length;
+      }
+    }
+    expect(rolls).toBeGreaterThan(20);
+    expect(spins).toBeGreaterThan(20);
+  });
+});

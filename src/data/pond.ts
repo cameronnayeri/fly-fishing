@@ -40,6 +40,7 @@ export interface PondSpecies {
   teaches?: string;
   alwaysJumps?: boolean; // its little fight always has a jump in it (that is what it teaches)
   nightOnly?: boolean; // only about after dark
+  fades?: boolean; // its fight's notes fade before their rings close (the gorge: play by ear)
 }
 
 /** The shape of an ordinary fish's little fight. A big one, or one that teaches jumps, gets a bar more with a jump in it. */
@@ -195,11 +196,13 @@ const list: PondSpecies[] = [
     mini: { trip: 1, q3: 1 }, teaches: 'playing by ear',
     blurb: 'No eyes, pink as a thumb, never once lost.',
     look: { len: 11, girth: 3.5, body: '#e8b8b0', belly: '#f6dcd4', fin: '#d89a92', eyes: 'none' },
+    fades: true,
   },
   {
     key: 'glowEel', name: 'Glow Eel', kind: 'rare', tier: 'medium', cm: [60, 120],
     blurb: 'A line of green lights moving through the dark, and then not.',
     look: { len: 48, girth: 3.5, body: '#1e3a3a', belly: '#2f5a4a', fin: '#14262a', glow: '#8cf2b0' },
+    fades: true,
     fight: { beats: 32, jumps: 1, phrases: { run2: 2, run3: 3, runrun: 2, trip: 1 } },
     voice: { wave: 'sine', octave: 3, ring: 0.35, harmony: -2, vol: 0.14 },
   },
@@ -207,6 +210,7 @@ const list: PondSpecies[] = [
     key: 'lumenmoth', name: 'Lumen Moth', kind: 'monster', tier: 'large', cm: [90, 150],
     blurb: 'Soft wide fins dusted with light. It circles your lantern the way moths do.',
     look: { len: 32, girth: 9, body: '#3a3f6b', belly: '#8a90c8', fin: '#c8d0ff', extras: ['wings'], glow: '#bfe4ff' },
+    fades: true,
     fight: { beats: 44, jumps: 2, phrases: { trip: 2, dbl2: 2, run3: 2, runrun: 2, q4: 1 } },
     voice: { wave: 'sine', octave: 5, ring: 0.5, harmony: 4, vol: 0.11 },
   },
@@ -242,14 +246,14 @@ const list: PondSpecies[] = [
     key: 'koi', name: 'Koi', kind: 'rare', tier: 'medium', cm: [40, 80],
     blurb: 'White, red and black. Every one in the town lake has a name, and the town will tell you it.',
     look: { len: 30, girth: 7, body: '#f4efe0', belly: '#f4efe0', fin: '#e0442a', extras: ['whiskers'] },
-    fight: { beats: 28, jumps: 1, phrases: { dbl: 2, dbl2: 2, gallop: 2, q4: 1 } },
+    fight: { beats: 28, jumps: 1, phrases: { roll2: 3, dbl: 2, dbl2: 1, q4: 1 } },
     voice: { wave: 'triangle', octave: 4, ring: 0.18, harmony: 2, vol: 0.13 },
   },
   {
     key: 'bellringer', name: 'Bellringer', kind: 'monster', tier: 'large', cm: [80, 120],
     blurb: 'Its head is a bell and it rings it on the hour. Not quite on the hour.',
     look: { len: 32, girth: 11, body: '#d8a83a', belly: '#f2dc8a', fin: '#8a5a2a', extras: ['bell'] },
-    fight: { beats: 44, jumps: 3, phrases: { dbl: 2, dbl2: 2, trip: 2, gallop: 3 } },
+    fight: { beats: 44, jumps: 3, phrases: { roll2: 3, roll3: 1, trip: 2, gallop: 2 } },
     voice: { wave: 'sine', octave: 4, ring: 0.6, harmony: -3, vol: 0.13 },
   },
   // Blue Falls: streams.
@@ -284,14 +288,14 @@ const list: PondSpecies[] = [
     key: 'char', name: 'Arctic Char', kind: 'rare', tier: 'medium', cm: [35, 70],
     blurb: 'Cold water, red belly, white edges on every fin. Only lives where it snows.',
     look: { len: 30, girth: 6.5, body: '#4a5a6a', belly: '#e0442a', fin: '#f4efe0' },
-    fight: { beats: 32, jumps: 2, phrases: { run3: 3, runrun: 2, q4: 1, slow: 1 } },
+    fight: { beats: 32, jumps: 2, phrases: { spin2: 3, run3: 2, runrun: 1, q4: 1 } },
     voice: { wave: 'triangle', octave: 2, ring: 0.3, harmony: 3, vol: 0.15 },
   },
   {
     key: 'frostjaw', name: 'Frostjaw', kind: 'monster', tier: 'large', cm: [160, 240],
     blurb: 'Ice-blue, with a crest of something like glass. It has been in the summit lake since the summit was made.',
     look: { len: 52, girth: 9, body: '#8ab8d8', belly: '#e8f4fa', fin: '#d8f0ff', extras: ['snout', 'spikes'], glow: '#e8faff' },
-    fight: { beats: 40, jumps: 2, phrases: { slow: 3, hold3: 2, run3: 2, lone: 1 } },
+    fight: { beats: 40, jumps: 2, phrases: { slow: 3, hold3: 2, spin3: 2, lone: 1 } },
     voice: { wave: 'sine', octave: 4, ring: 0.8, harmony: 3, vol: 0.13 },
   },
   // Sky Island: the long count.
@@ -326,7 +330,7 @@ const list: PondSpecies[] = [
     key: 'bluefin', name: 'Bluefin Tuna', kind: 'rare', tier: 'large', cm: [150, 260],
     blurb: 'Built like a torpedo and about as interested in being caught.',
     look: { len: 56, girth: 11, body: '#2a3a6a', belly: '#dfe6ea', fin: '#e8c43a', extras: ['spikes'] },
-    fight: { beats: 48, jumps: 2, phrases: { stream: 2, echo2: 2, croak: 1, run3: 2, gallop: 2, trip: 1 } },
+    fight: { beats: 48, jumps: 2, phrases: { stream: 2, echo2: 2, croak: 1, roll2: 1, spin2: 1, gallop: 2 } },
     voice: { wave: 'square', octave: 2, ring: 0.12, harmony: 2, vol: 0.08 },
   },
 ];

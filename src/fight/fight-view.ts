@@ -116,6 +116,7 @@ export interface FightLook {
   hitAge: number; // seconds since the last hit
   scale?: number; // draw notes this many times bigger
   flat?: boolean; // false: the fish and its portrait are drawn elsewhere (in 3D); only notes and meters here
+  fade?: boolean; // the gorge's fading notes: a note disappears before its ring closes, so you hit it by the music
 }
 
 /** Notes can be drawn bigger than the tuning's size (FightLook.scale). Set at the top of drawFight. */
@@ -235,6 +236,38 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
       drawRun(c, n, b, s.judged, until > 0 ? ring : 0, fish, look.following, f.endsInJump(i) ? (n.end - b) * spb : null);
       continue;
     }
+    if (n.kind === 'roll' || n.kind === 'spin') {
+      if (s.judged || b > n.end + 0.25) continue;
+      const on = b >= n.beat;
+      const col = n.kind === 'roll' ? COLORS.accent : COLORS.perfect;
+      if (n.kind === 'roll') {
+        // a drum: hit it as many times as you can while it lasts
+        disc(c, n.x, n.y, NR() + 4, on && Math.floor(b * 8) % 2 ? COLORS.text : col);
+        circle(c, n.x, n.y, NR() + 6, COLORS.text);
+        const need = Math.max(2, Math.round((n.end - n.beat) * F.rollPerBeat));
+        const got = Math.min(need, s.count ?? 0);
+        rect(c, n.x - 16, n.y + NR() + 9, 32, 3, '#15161a');
+        rect(c, n.x - 16, n.y + NR() + 9, Math.round((32 * got) / need), 3, got >= need ? COLORS.good : col);
+        tag(c, on ? 'HIT HIT HIT' : 'ROLL', n.x, Math.max(22, n.y - NR() - 19), col);
+      } else {
+        // a whirlpool: go round and round the fish with the mouse
+        const turn = b * Math.PI;
+        for (let r = 6; r <= 22; r += 8) circle(c, n.x, n.y, r, col);
+        for (let k = 0; k < 3; k++) {
+          const a = turn + (k * Math.PI * 2) / 3;
+          rect(c, n.x + Math.cos(a) * 18, n.y + Math.sin(a) * 18, 2, 2, COLORS.text);
+        }
+        const need = Math.PI * 2 * (n.end - n.beat) * F.spinPerBeat;
+        const got = Math.min(1, (s.spun ?? 0) / need);
+        for (let k = 0; k < Math.round(got * 24); k++) {
+          const a = (k / 24) * Math.PI * 2 - Math.PI / 2;
+          rect(c, n.x + Math.cos(a) * 27, n.y + Math.sin(a) * 27, 2, 2, got >= 1 ? COLORS.good : col);
+        }
+        tag(c, on ? 'ROUND AND ROUND' : 'SPIN', n.x, Math.max(22, n.y - 43), col);
+      }
+      if (until > 0) circle(c, n.x, n.y, ring + 10, col);
+      continue;
+    }
     if (s.judged) continue;
     if (n.kind === 'jump') {
       // A jump is the orange end of the run before it, and is drawn with that run.
@@ -253,6 +286,8 @@ export function drawFight(c: Ctx, f: Fight, t: number, look: FightLook): void {
       if (until > 0) circle(c, n.x, n.y, ring + 8, COLORS.accent);
       continue;
     }
+    // In the gorge, a note fades away before its ring closes: you hit it by the music.
+    if (look.fade && until < F.approach * 0.45) continue;
     disc(c, n.x, n.y, NR() - 3, COLORS.ring);
     circle(c, n.x, n.y, NR(), COLORS.text);
     textC(c, String(n.n), n.x + 1, n.y - 2, '#1b1d22');

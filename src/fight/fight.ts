@@ -20,6 +20,9 @@ interface NoteState {
   ticksDone: number; // runs: half beats already checked
   ticksHit: number;
   pressedInWindow?: boolean; // jumps: a press landed inside the window
+  count?: number; // drumrolls: hits so far
+  spun?: number; // whirlpools: radians the cursor has gone round so far
+  lastAng?: number;
 }
 
 const TICK = 0.5; // runs are checked every half beat
@@ -99,6 +102,17 @@ export class Fight {
   press(time: number, cur: P): void {
     if (this.state !== 'running') return;
     const t = time - this.offset;
+    // A drumroll under way takes every hit.
+    for (let i = 0; i < this.notes.length; i++) {
+      const n = this.notes[i];
+      const s = this.states[i];
+      if (n.kind !== 'roll' || s.judged) continue;
+      if (t >= this.timeOf(n.beat) - TUNING.timing.good * this.scale && t <= this.timeOf(n.end) + TUNING.timing.good * this.scale) {
+        s.count = (s.count ?? 0) + 1;
+        this.events.push({ kind: 'tick', at: { x: n.x, y: n.y } });
+        return;
+      }
+    }
     // Jumps first: pressing while the fish is in the air is the mistake.
     for (let i = 0; i < this.notes.length; i++) {
       const n = this.notes[i];
@@ -109,7 +123,7 @@ export class Fight {
     for (let i = 0; i < this.notes.length; i++) {
       const n = this.notes[i];
       const s = this.states[i];
-      if (n.kind === 'jump' || s.judged) continue;
+      if (n.kind === 'jump' || n.kind === 'roll' || n.kind === 'spin' || s.judged) continue;
       const err = t - this.timeOf(n.beat);
       if (err < -TUNING.timing.miss) return; // too early for anything: ignored
       if (err > TUNING.timing.good * this.scale) continue; // this one is already late
@@ -162,6 +176,31 @@ export class Fight {
             this.bad(time);
           } else this.good(time);
           this.events.push({ kind: bad ? 'jumpMiss' : 'jumpOk', at: { x: n.x, y: n.y } });
+        }
+        continue;
+      }
+      if (n.kind === 'roll' || n.kind === 'spin') {
+        if (s.judged) continue;
+        const end = this.timeOf(n.end);
+        if (n.kind === 'spin' && t >= nt && t <= end) {
+          // how far round the fish the cursor has gone (either way round counts)
+          const r = Math.hypot(cur.x - n.x, cur.y - n.y);
+          if (r > 6) {
+            const a = Math.atan2(cur.y - n.y, cur.x - n.x);
+            if (s.lastAng !== undefined) {
+              let d = a - s.lastAng;
+              while (d > Math.PI) d -= Math.PI * 2;
+              while (d < -Math.PI) d += Math.PI * 2;
+              s.spun = (s.spun ?? 0) + Math.abs(d);
+            }
+            s.lastAng = a;
+          }
+        }
+        if (t > end + late) {
+          // Judged at the end: enough is perfect, half is good.
+          const beats = n.end - n.beat;
+          const done = n.kind === 'roll' ? (s.count ?? 0) / Math.max(2, Math.round(beats * TUNING.fight.rollPerBeat)) : (s.spun ?? 0) / (Math.PI * 2 * beats * TUNING.fight.spinPerBeat);
+          this.decide(i, done >= 1 ? 'perfect' : done >= 0.5 ? 'good' : 'miss', noteStart(n), time);
         }
         continue;
       }
