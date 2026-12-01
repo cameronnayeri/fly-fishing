@@ -226,21 +226,24 @@ export const TUNING = {
   },
 
   island: {
-    square: 200, // game units per square of the painted map (the test pond is 26 squares across)
-    heightStep: 60, // game units per height step on the map (so the top of the mountains, 60, is 3600 up)
-    climb: 520, // how fast the boat rides up a waterfall (units per second)
-    gravity: 900, // how fast it drops down one
-    fogNear: 6000, // fog starts this far away
-    fogFar: 70000, // and hides everything past here (the far mountains stay just visible)
+    square: 50, // game units per square of the island map (the boat is about 40 long)
+    heightStep: 40, // game units per height step (the summit, 120 steps, is 4800 up)
+    climb: 1500, // how fast the boat rides up a waterfall while you drive into it (units per second)
+    gravity: 900, // how fast it drops off a ledge or comes down from a jump
+    rampMin: 60, // the slowest you can hit a ramp and still take off
+    fogNear: 5000, // fog starts this far away in bright areas (each area has its own; see island-world.ts)
+    fogFar: 34000, // and hides everything past here
     camBack: 190, // camera distance behind the boat
     camUp: 120, // and above it
     camAhead: 260, // how far ahead of the boat it looks
-    trees: 3, // one tree shape for every this many forest squares (fewer = quicker to draw)
+    camLift: 75, // how far above the water it looks (higher tips the view up toward the cliffs and peak)
+    camTilt: 0.45, // radians: the most the camera tips up to show something tall ahead
+    trees: 2, // one tree for every this many forest squares (fewer = quicker to draw)
     mapSize: 96, // px: the little map in the corner
-    worldScale: 1, // how big the world is next to the boat (0.5 = half size: everything twice as close, the boat feels twice as big and fast)
-    worldScales: [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2], // the steps - and = go through in the game
-    boatSpeed: 1, // how many times its normal distance the boat covers on the island (the boost and its feel stay the same)
-    boatSpeeds: [0.5, 0.75, 1, 1.5, 2, 3, 4], // the steps , and . go through in the game
+    worldScale: 1, // how big the world is next to the boat (0.5 = half size: everything twice as close)
+    worldScales: [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 3], // the steps - and = go through in the game
+    boatSpeed: 1, // how many times its normal distance the boat covers (the boost and its feel stay the same)
+    boatSpeeds: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16], // the steps , and . go through in the game
   },
 
   tying: {

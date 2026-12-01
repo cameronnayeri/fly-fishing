@@ -315,5 +315,44 @@ Cameron: "how do i get into the main area? also can you give me a modifier for b
 right, does it feel like a place, and what should come next there (fish, the waterfall
 climb as a challenge, the look)?
 
+Cameron, after driving the first island: the map is not how he wants it. Smaller, much
+more vertical, a color theme per area, from ten reference pictures; picked a layout
+(Crescent Mountain, a mix of sketches A and C, natural shapes, right-angle cliffs). The
+brief is docs/island-v2/BRIEF.md. His answers to its questions: leave every route open
+for now; he liked world size x0.25 and wants the speed dial to go faster; waterfalls free
+to climb; he would rather react to builds than paint. "execute on this plan to build out
+the map. dont get approval from me until you complete the entire build out."
+
+### Eleventh pass: Crescent Mountain
+
+- [x] 11.1 The map. `scripts/make-island.mjs` builds it (seeded, the same every run) into
+      `src/data/island/world.json`: 512 x 512 squares of 50 units (the size of the first
+      island at x0.25), heights up to 142 steps of 40 units (the summit is 4800 up, the
+      Sky Island 5600), blocks overhead for caves, arches and the floating island, an area
+      per square, and marks (start, ramp, geyser, landmarks, houses, frogs, turbines...).
+      The eight areas of the layout, each with its own landmarks, plus hillside pools and
+      streams everywhere, sea stacks and islets.
+      Done when: unit tests show every area exists, the start is on water, every roof over
+      water leaves room for the boat, the Sky Island has a lake and the ramp aims at it,
+      the geyser aims at water up the mountain, and every named lake and river can be
+      reached by boat from the start.
+- [x] 11.2 The look. Flat tops that only blend with close neighbours, so anything taller is
+      a vertical wall; the space under every block (water, roof, walls); a color palette
+      per area (water, rock, cliff, grass, trees, sky, fog, light) blending as you move
+      between areas and darker inside caves; snow up high; trees; houses and sailboats in
+      the town; frog statues with spouts; wind turbines; a tower; the ramp; the geyser;
+      waterfalls off the Sky Island; glowing specks in the dark areas.
+- [x] 11.3 The boat in it. Floats on any water it can reach (under roofs if there is room,
+      on top of the Sky Island), climbs any waterfall it drives into, drops off ledges,
+      and is thrown by the summit ramp (to the Sky Island) and the frog geyser (to the
+      Shoulder Tarn). The camera keeps out of rock and tips up at tall things ahead. V is a
+      high view; 1 to 8 jump to each area. The speed dial goes to x16.
+      Done when: from the start the boat drives on the water; it climbs the first canyon
+      falls; the ramp lands it on the Sky Island; the geyser lands it up the mountain;
+      both boosts work; the dials and area keys work (browser test).
+
+**GATE 1 again. Stop.** Cameron drives Crescent Mountain. The questions: does it feel
+vertical enough, do the areas feel distinct, and which places want more in them?
+
 ## Step 2 (outline only, do not start): the look
 ## Step 3 (outline only): more lake, more monsters, real music

@@ -122,3 +122,15 @@ being that, which is the big piece of work in this list.
     so the boat does not start facing a wall of boards. The painter has the new spot too.
 40. **The boost is on the island now; ramps and jumps are not.** The painter's ramp marks
     are not built yet. Bringing ramps over is part of moving the lake's game onto the island.
+41. **Crescent Mountain is a first build of your sketch, not yet tuned.** Every route is
+    open; nothing is locked behind fish, lures or streaks (you said leave it open).
+42. **Waterfall climbing is instant and free.** Climbing at 1500 units a second, as long
+    as you drive into the falls. A real climb (on the beat, say) is still undesigned.
+43. **The Sky Island is reached only by the summit ramp.** Its lake has no way off but
+    over the edge. If it should hold something (a monster, a view, a secret), say what.
+44. **Heights:** one step is 40 units (`TUNING.island.heightStep`); the summit is 120 steps,
+    the Sky Island 138. Taller or shorter is one number in scripts/make-island.mjs per area.
+45. **Area colors are first guesses** at your pictures, exaggerated on purpose. They live in
+    `AREAS` in src/island/island-world.ts, one line per area, easy to change by name.
+46. **The old first island is gone** from the game. Its generator is kept in
+    docs/island-v2/ if you ever want it back.

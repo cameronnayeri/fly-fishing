@@ -1,42 +1,49 @@
 # Progress log
 
-## For Cameron (GATE 1 again: the island is ready to drive)
+## For Cameron (GATE 1 again: Crescent Mountain is ready to drive)
 
-**Next up (not started): a new island.** After driving this one, Cameron asked for a
-smaller, much more vertical island with a color theme per area, and picked a layout
-called Crescent Mountain. Everything the next session needs is in
-`docs/island-v2/BRIEF.md`. Read it before planning anything.
+**How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or add
+`?scene=island` to the address).
 
-**How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or open
-the file with `?scene=island` on the end).
+**What is new: a whole new island, built from your sketch and pictures.**
+- **Crescent Mountain.** One giant mountain wrapped round Turquoise Cove, where you start.
+  At world size x1 it is the size you liked at x0.25 on the first island, and it is much
+  taller: the summit is 4800 up and the Sky Island 5600 (the first island topped out at
+  about 900 at that size).
+- **Right-angle cliffs everywhere.** Flat tops and sheer walls; gentle ground still rolls.
+- **Eight areas, each its own colors** (sky, fog and light change as you cross into one):
+  1 Turquoise Cove (white chalk, turquoise water, the arch islet, a hidden grotto),
+  2 Red Canyon (terracotta walls, green river, big side waterfalls, a stone bridge, a sea
+  inlet), 3 Glow Gorge (navy walls, glowing water, overhangs, the Glow Cave under the
+  mountain with a skylight chamber), 4 Frog Swamp (murky, misty, frog statues spouting
+  water, reached by the Back Cave), 5 Valley Town (deep blue lake, red roofs, sailboats,
+  snowy peaks), 6 Blue Falls (periwinkle terraces, yellow trees, waterfalls everywhere),
+  7 The Mountain (a river winding up round the peak, an arch near the top, the Great
+  Falls cascading down into the cove), 8 Sky Island (pink, floating over the cove).
+- **Ways up, all open for now.** West through the canyon and the caves, or east up Blue
+  Falls; in the swamp the frog geyser throws you up the mountain; at the summit lake the
+  orange ramp throws you to the Sky Island. Drive into any waterfall to climb it; drive
+  off any edge to drop.
+- **Keys:** 1 to 8 jump straight to an area. V shows a high view of the world. - and =
+  world size, , and . boat speed (now up to x16). The boost works as before.
+- Lots of small pools and streams up on the high ground, most of them dead ends to find.
 
-**What is new**
-- **Your map is a world.** The whole painted island, 512 by 512 squares, as solid-colour
-  land with snow up high, trees in the forests and fog in the distance. No fish yet.
-- **Drive anywhere there is water.** Sea, lakes, rivers, shallows, lily pads, ice and
-  caves. Land and docks are solid: you bump off them.
-- **Waterfalls work both ways for now.** Drive at one to ride up it, drive off one to
-  drop down. The Great Falls take you from Pine Lake up into the High Country.
-- **World size: - and =.** Makes the whole world smaller or bigger around the boat,
-  from x0.25 to x2. Smaller feels like a bigger, faster boat. It shows top right and is
-  remembered. You can also open at a size with `&scale=0.5`.
-- **The boost works here, both kinds,** just like on the lake: hold W and play SHIFT on
-  the beat; **B** switches triple and sling. The music plays on the island now. **R**
-  goes back to the start. The corner map shows where you are; the place name is top left.
-- **Boat speed: , and .** Makes the boat cover less or more water, x0.5 to x4, without
-  changing the boost. Shown top right and remembered.
-- **The way in:** from the start, head north up the harbor into the river; it climbs a
-  waterfall into Middle Lake. (The first island build had the harbor boardwalk across
-  the river mouth by mistake; fixed.)
-- Open anywhere with `?scene=island&at=244,112` (a square on the map, x then y).
+**What to try (about 15 minutes)**
+1. From the start, look up: the Sky Island hangs over the cove. Then take the canyon
+   (west) up into the Glow Gorge and through the Glow Cave to Valley Town.
+2. Press 4 for the swamp, find the geyser at its south edge and drive into it.
+3. Press 7, drive the river up round the peak to the summit lake and hit the ramp.
+4. Drive off the Sky Island's edge, or down the Great Falls, to get home.
+5. Is it vertical enough? Do the areas feel different? Which want more in them?
 
-**What to try (about 10 minutes)**
-1. Drive out of the harbor and up the river into Middle Lake. Try - and = until the
-   size feels right. Which size?
-2. Head north up the lake chain and climb the Great Falls into the High Country.
-3. Go round the coast by sea. Does it feel like a place? What is missing first?
-
-Sounds: the lake's motor and boost sounds. Nothing new to hear.
+**Rough spots I know about**
+- The test browser draws this world slowly (it is about 360,000 triangles); a normal
+  graphics card should not mind. If it is slow on your machine, say so.
+- Thrown boats follow a set arc and cannot hit anything on the way; tricks in the air are
+  not on the island yet.
+- The camera can still clip a wall in tight places, and the mountain's river runs in a
+  deep trench, so it feels like a canyon more than a mountainside.
+- Sounds: the lake's motor, boost and splash sounds only. Nothing new to hear.
 
 ## Before that (GATE 1 again: day and night)
 
@@ -255,6 +262,19 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 Nothing.
 
 ## Log
+
+- 2026-12-01, eleventh pass: Crescent Mountain, from docs/island-v2/BRIEF.md and Cameron's
+  answers (all routes open, world size as his x0.25, faster speed dial, free climbing,
+  he reacts rather than paints). New generator scripts/make-island.mjs writes a run-length
+  encoded world.json (T, H, B, U, UT, A grids plus marks). New renderer: per-square tops
+  blend only with neighbours within 2 steps, watertight skirts make vertical walls, and
+  squares with a block get their gap drawn (floor, underside, walls); water is unlit so
+  dark areas glow. Physics: deckAt() says which water a boat at a height can float on;
+  pressing into a higher waterfall climbs it; ledges drop under gravity; ramp and geyser
+  throws are set arcs. Camera marches toward its spot and stops short of rock, and tips
+  up toward tall things ahead. Open sea squares are not drawn (a plane covers them), which
+  took the ground from about 680k to 363k triangles. The old map files and the first
+  island's tests are gone (the old generator is in docs/island-v2/).
 
 - 2026-11-30, tenth pass: the island. Cameron drew the world in the Map Painter artifact
   (Claude drafted it to his notes). The map is copied into src/data/island/ (rows of

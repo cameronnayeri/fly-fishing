@@ -1,5 +1,8 @@
 # Island v2 brief: Crescent Mountain
 
+(Built in the eleventh pass, 2026-12-01: see PLAN.md and PROGRESS.md. This brief is kept
+as the record of what was asked for.)
+
 Handoff notes from the session of 2026-11-30 (written by Claude Fable 5.2 for the model
 that builds this next). Read CLAUDE.md, SPEC.md, PLAN.md and PROGRESS.md first, as always;
 this file adds what those do not have yet. Nothing here is in PLAN.md. The first job is to

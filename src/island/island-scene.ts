@@ -1,18 +1,20 @@
-// ?scene=island: the painted island to drive around. No fish yet, no fishing: just the
+// ?scene=island: Crescent Mountain to drive around. No fish yet, no fishing: just the
 // boat, the world, a corner map and the name of the place you are in.
 //
-// Water you can drive on is any water square of the map; everything else is solid. For
-// now the boat can ride UP waterfalls as well as down them, so the whole map can be
-// explored. (Later a waterfall climb can be its own little challenge.)
+// The boat floats on any water it can reach: lakes, rivers, the sea, under cave roofs and
+// arches (if there is room), and on the lake on top of the floating island. It climbs any
+// waterfall it drives into (free for now) and drops off any ledge. Ramps and the frog
+// geyser throw it through the air to where they aim.
 //
 // World size: - and = shrink and grow the world around the boat (TUNING.island.worldScales).
 // The boat, its speed and the camera stay the same and the world changes size, which is
 // the same as making the boat bigger and faster. To do that the boat lives in "boat
-// space", which is the painted world times the scale; the map helpers work in painted
-// world units, so positions are divided by the scale on the way in.
+// space", which is the built world times the scale; the map helpers work in world units,
+// so positions and heights are divided by the scale on the way in.
 //
-// Open somewhere else with ?scene=island&at=244,106 (a square on the map, x then y), and
-// at another size with &scale=0.5.
+// Open somewhere else with ?scene=island&at=244,106 (a square on the map, x then y),
+// facing a direction with &face=90 (degrees, 0 = east, 90 = south), at another size with
+// &scale=0.5. Keys 1 to 8 jump straight to each area.
 
 import * as THREE from 'three';
 import { now, sfx } from '../core/audio';
@@ -26,18 +28,19 @@ import { music } from '../core/music';
 import { save } from '../core/save';
 import type { Params, Scene } from '../core/scenes';
 import { H, W } from '../core/screen';
-import { islandPushOut, onWater, placeNear, SIZE, SQUARE, startPoint, surfaceAt } from '../data/island';
+import { AREA_NAMES, areaAt, BOT, deckAt, HGT, landmarkNear, MARKS, pushOut, SIZE, solidAt, SQUARE, startPoint, STEP, STEP_UP, TOP } from '../data/island';
 import { driveBoat, forward, makeBoat, shove, topSpeed, type Boat, type Collide } from '../lake/boat';
 import { SlingBoost, TripleBoost, type BoostMode } from '../lake/boost';
 import { tripleNotes } from '../lake/voice';
 import { beatPulse } from '../river/flow';
 import { TUNING, type Judgement } from '../tuning';
-import { IslandWorld, mapPicture } from './island-world';
+import { AREAS, IslandWorld, mapPicture } from './island-world';
 
 const T = TUNING.island;
 const B = TUNING.boat;
-const SCALE_KEY = 'pond.island.scale'; // remembers the world size in this browser
-const PACE_KEY = 'pond.island.pace'; // and the boat speed
+// Remembered in this browser. (New names: x1 on Crescent Mountain is what x0.25 was on the first island.)
+const SCALE_KEY = 'pond.island2.scale';
+const PACE_KEY = 'pond.island2.pace';
 const JCOLOR: Record<Judgement, string> = { perfect: COLORS.perfect, good: COLORS.good, miss: COLORS.miss };
 const shake = (amp: number, dur?: number): void => fx.shake(Math.round(amp * TUNING.juice.amount), dur);
 const SAY: Record<BoostMode, string> = {
@@ -47,7 +50,7 @@ const SAY: Record<BoostMode, string> = {
 
 export class IslandScene implements Scene {
   name = 'island';
-  controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  boost, on the beat', 'B  switch boost (triple / sling)', '- / =  world smaller / bigger', ', / .  boat slower / faster', 'R  back to the start'];
+  controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  boost, on the beat', 'B  switch boost (triple / sling)', 'Drive into a waterfall to climb it', '- / =  world smaller / bigger', ', / .  boat slower / faster', '1 to 8  jump to an area', 'V  high view (look around the world)', 'R  back to the start'];
   private world: IslandWorld | null = null;
   private map: HTMLCanvasElement | null = null;
   private boat: Boat = makeBoat({ x: 0, y: 0 }, 0); // in boat space
@@ -55,12 +58,21 @@ export class IslandScene implements Scene {
   private pace: number = T.boatSpeed; // boat speed: how many times its normal distance it covers
   private paceFlash = 0;
   private y = 0; // the boat's height, in boat space
-  private fall = 0; // how fast it is dropping down a waterfall
+  private vy = 0; // how fast it is going up (or, below zero, falling)
+  // Thrown by a ramp or the geyser: a set arc from where it took off to where it lands.
+  private flight: { from: P; to: P; y0: number; y1: number; apex: number; time: number; age: number; kind: string } | null = null;
+  private face = -Infinity; // the top of a waterfall the boat is pressing against this frame (world units)
+  private climbing = false;
+  private area = 1;
+  private landmark: string | null = null;
+  private flights = 0; // for the tests
+  private high = false; // V: a view from high above, to see the whole world
+  private pitch = 0; // how far the camera tips up toward something big ahead (radians)
+  private look3 = { sky: new THREE.Color(AREAS[1].sky), fog: new THREE.Color(AREAS[1].fog), near: AREAS[1].near, far: AREAS[1].far, light: AREAS[1].light };
   private cam = new THREE.Vector3();
   private look = new THREE.Vector3();
   private camHeading = 0;
   private lastHalf = -1;
-  private place: string | null = null;
   private bumped = 0;
   private flash = 0; // seconds left showing the world size big
   // The boost, the same two kinds as on the lake (lake/boost.ts), played to the music.
@@ -80,9 +92,20 @@ export class IslandScene implements Scene {
   /** Painted-world position of a boat-space point, and back. */
   private toWorld = (p: P): P => ({ x: p.x / this.scale, y: p.y / this.scale });
   private fromWorld = (p: P): P => ({ x: p.x * this.scale, y: p.y * this.scale });
-  /** Height of the water or ground under a boat-space point, in boat space. */
-  private surface = (p: P): number => surfaceAt(this.toWorld(p)) * this.scale;
-  /** The island's shoreline, in boat space. */
+  /** The boat's height in world units. */
+  private yw = (): number => this.y / this.scale;
+  /** Can the boat, at its height, be in this square? A higher waterfall it cannot reach yet
+   *  is a wall, and it remembers the top of it, so driving into it climbs. */
+  private blocked = (gx: number, gy: number): boolean => {
+    const d = deckAt(gx, gy, this.yw());
+    if (d === null) return true;
+    if (d > this.yw() + STEP_UP) {
+      this.face = Math.max(this.face, d);
+      return true;
+    }
+    return false;
+  };
+  /** The island's shores, in boat space. */
   // The boat speed setting works here: driveBoat moves the boat at its normal speed and
   // asks where it ends up, and the step it took is stretched by `pace` first. So the boost,
   // the sounds and the feel of the throttle are all unchanged; it just covers more water.
@@ -93,7 +116,7 @@ export class IslandScene implements Scene {
     const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 50));
     let res = { pos: from, hit: false, n: { x: 0, y: 0 } };
     for (let i = 1; i <= n; i++) {
-      const step = islandPushOut({ x: res.pos.x + (to.x - from.x) / n, y: res.pos.y + (to.y - from.y) / n }, r / this.scale);
+      const step = pushOut({ x: res.pos.x + (to.x - from.x) / n, y: res.pos.y + (to.y - from.y) / n }, r / this.scale, this.blocked);
       res = step.hit ? step : { ...step, hit: res.hit, n: res.n };
     }
     return { pos: this.fromWorld(res.pos), hit: res.hit, n: res.n };
@@ -119,12 +142,15 @@ export class IslandScene implements Scene {
         v = 0;
       }
     }
-    this.pace = v > 0 ? Math.min(5, Math.max(0.2, v)) : T.boatSpeed;
+    this.pace = v > 0 ? Math.min(16, Math.max(0.2, v)) : T.boatSpeed;
     this.world.setScale(this.scale);
     const s = startPoint();
     this.boat = makeBoat(this.fromWorld(s.pos), s.heading);
     const at = (params.at ?? '').split(',').map(Number);
     if (at.length === 2 && at.every((v) => Number.isFinite(v))) this.boat.pos = this.fromWorld({ x: (at[0] + 0.5) * SQUARE, y: (at[1] + 0.5) * SQUARE });
+    if (Number.isFinite(Number(params.face)) && params.face !== undefined) this.boat.heading = (Number(params.face) * Math.PI) / 180;
+    this.high = params.view === 'high';
+    this.flights = 0;
     this.triple = new TripleBoost(music.timing, save.offset);
     this.sling = new SlingBoost(music.timing, save.offset);
     try {
@@ -159,10 +185,76 @@ export class IslandScene implements Scene {
       const s = startPoint();
       this.boat = makeBoat(this.fromWorld(s.pos), s.heading);
     }
-    this.y = this.surface(this.boat.pos);
-    this.fall = 0;
+    this.y = this.settle(this.toWorld(this.boat.pos)) * this.scale;
+    this.vy = 0;
+    this.flight = null;
+    this.climbing = false;
     this.camHeading = this.boat.heading;
     this.placeCamera(1);
+  }
+
+  /** The water a boat dropped at this world point would sit on (the top deck if there is one). */
+  private settle(p: P): number {
+    const gx = Math.floor(p.x / SQUARE), gy = Math.floor(p.y / SQUARE);
+    return deckAt(gx, gy, 1e9) ?? deckAt(gx, gy, 0) ?? 0;
+  }
+
+  /** Keys 1 to 8: straight to an area, on the nearest water to its middle. */
+  private jumpTo(area: number): void {
+    const m = MARKS.find((k) => k.type === 'area' && k.area === area);
+    if (!m) return;
+    for (let r = 0; r < 60; r++) {
+      for (let a = 0; a < 24; a++) {
+        const gx = Math.round(m.x + Math.cos((a / 24) * Math.PI * 2) * r), gy = Math.round(m.y + Math.sin((a / 24) * Math.PI * 2) * r);
+        const d = deckAt(gx, gy, 1e9) ?? deckAt(gx, gy, 0);
+        if (d === null) continue;
+        this.boat = makeBoat(this.fromWorld({ x: (gx + 0.5) * SQUARE, y: (gy + 0.5) * SQUARE }), this.boat.heading);
+        this.reset(false);
+        this.say(AREA_NAMES[area], 2);
+        return;
+      }
+    }
+  }
+
+  /** Throws the boat through the air so it comes down at `target` (world units, on its water). */
+  private launchTo(target: P, from: string): void {
+    const tz = this.settle(target) * this.scale;
+    const tp = this.fromWorld(target);
+    const dx = tp.x - this.boat.pos.x, dy = tp.y - this.boat.pos.y, d = Math.hypot(dx, dy) || 1;
+    const g = T.gravity;
+    // high enough to clear anything on the way; as long in the air as a real throw would be
+    const apex = Math.max(this.y, tz) + 300 * this.scale + d * 0.22;
+    const time = Math.sqrt((2 * (apex - this.y)) / g) + Math.sqrt((2 * (apex - tz)) / g);
+    this.flight = { from: { ...this.boat.pos }, to: tp, y0: this.y, y1: tz, apex, time, age: 0, kind: from };
+    this.vy = 1;
+    this.boat.heading = Math.atan2(dy, dx);
+    this.boat.speed = 0;
+    this.flights++;
+    sfx.zip();
+    sfx.rush();
+    shake(3, 0.3);
+    const at = this.headPos();
+    fx.word(at.x, at.y - 10, from === 'geyser' ? 'WHOOSH' : 'LAUNCH', COLORS.perfect, { big: true, dur: 0.9 });
+  }
+
+  /** Ramps and the geyser: anything that throws the boat. */
+  private checkLaunchers(): void {
+    if (this.flight) return;
+    const p = this.toWorld(this.boat.pos);
+    for (const m of MARKS) {
+      if (m.type === 'ramp' && m.target) {
+        const rx = m.x * SQUARE, ry = m.y * SQUARE, dx = m.dx ?? 1, dy = m.dy ?? 0;
+        const along = (p.x - rx) * dx + (p.y - ry) * dy;
+        const across = -(p.x - rx) * dy + (p.y - ry) * dx;
+        const facing = Math.cos(this.boat.heading - Math.atan2(dy, dx));
+        if (along >= 0 && along <= (m.len ?? 5) * SQUARE && Math.abs(across) < 45 && facing > 0.5 && this.boat.speed >= T.rampMin) {
+          return this.launchTo({ x: m.target.x * SQUARE, y: m.target.y * SQUARE }, 'ramp');
+        }
+      }
+      if (m.type === 'geyser' && m.target && Math.hypot(p.x - m.x * SQUARE, p.y - m.y * SQUARE) < 2.2 * SQUARE) {
+        return this.launchTo({ x: m.target.x * SQUARE, y: m.target.y * SQUARE }, 'geyser');
+      }
+    }
   }
 
   /** Steps the world size up or down a notch, keeping the boat where it is on the map. */
@@ -175,8 +267,10 @@ export class IslandScene implements Scene {
     const next = steps[Math.max(0, Math.min(steps.length - 1, i + dir))];
     if (next === this.scale) return;
     const at = this.toWorld(this.boat.pos);
+    const h = this.yw();
     this.scale = next;
     this.boat.pos = this.fromWorld(at);
+    this.y = h * next;
     this.world!.setScale(next);
     this.flash = 2;
     try {
@@ -184,7 +278,8 @@ export class IslandScene implements Scene {
     } catch {
       // no storage here; the size just is not remembered
     }
-    this.reset(false);
+    this.camHeading = this.boat.heading;
+    this.placeCamera(1);
   }
 
   /** Steps the boat speed down or up a notch (TUNING.island.boatSpeeds). */
@@ -215,6 +310,8 @@ export class IslandScene implements Scene {
       if (p.key === 'KeyR') this.reset(true);
       if (p.key === 'Minus' || p.key === 'NumpadSubtract' || p.key === 'BracketLeft') this.resize(-1);
       if (p.key === 'Equal' || p.key === 'NumpadAdd' || p.key === 'BracketRight') this.resize(1);
+      if (/^Digit[1-8]$/.test(p.key)) this.jumpTo(Number(p.key.slice(5)));
+      if (p.key === 'KeyV') this.high = !this.high;
       if (p.key === 'Comma') this.repace(-1);
       if (p.key === 'Period') this.repace(1);
       if (p.key === 'KeyB') {
@@ -235,18 +332,11 @@ export class IslandScene implements Scene {
     this.hintFor = Math.max(0, this.hintFor - dt);
     const throttle = (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (input.isDown('KeyS', 'ArrowDown') ? 1 : 0);
     const steer = (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) - (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
-    this.playBoost(events, throttle, t);
+    if (!this.flight) this.playBoost(events, throttle, t);
     const beatNow = beatAt(music.timing, t, save.offset);
-    const surge = beatPulse(beatNow, B.surge); // the engine pulses with the beat, as on the lake
-    const coast = this.boostMode === 'triple' ? B.tripleCoast : B.slingCoast;
-    if (driveBoat(this.boat, throttle, steer, dt, surge, 0, 0, coast, this.collide)) {
-      this.bumped = 0.4;
-      if (Math.abs(this.boat.speed) > 60) {
-        sfx.stamp();
-        shake(2, 0.2);
-      }
-    }
-    this.boat.boosting = this.boat.speed > B.maxSpeed + 20;
+    if (this.flight) this.fly(dt);
+    else this.drive(dt, throttle, steer, beatNow);
+    this.boat.boosting = !this.flight && this.boat.speed > B.maxSpeed + 20;
     this.bumped = Math.max(0, this.bumped - dt);
     // The boost's hops.
     if (this.hopY > 0 || this.hopV > 0) {
@@ -258,17 +348,8 @@ export class IslandScene implements Scene {
         shake(2, 0.15);
       }
     }
-
-    // Riding the water: up a waterfall at a climb, down one under gravity.
-    const target = this.surface(this.boat.pos);
-    if (target >= this.y) {
-      this.y = Math.min(target, this.y + T.climb * dt);
-      this.fall = 0;
-    } else {
-      this.fall += T.gravity * dt;
-      this.y = Math.max(target, this.y - this.fall * dt);
-      if (this.y === target) this.fall = 0;
-    }
+    this.checkLaunchers();
+    this.world!.tick(t);
 
     // The motor putts on the half beat while the throttle is on, like on the lake;
     // boosting, it doubles up to sixteenths.
@@ -280,12 +361,110 @@ export class IslandScene implements Scene {
     const q = Math.floor(beatNow * 4);
     if (this.boat.boosting && q % 2 === 1 && q !== this.lastQuarter) sfx.putt();
     this.lastQuarter = q;
-    this.place = placeNear(this.toWorld(this.boat.pos));
+    const w = this.toWorld(this.boat.pos);
+    const gx = Math.floor(w.x / SQUARE), gy = Math.floor(w.y / SQUARE);
+    this.area = areaAt(gx, gy, this.yw());
+    this.landmark = landmarkNear(w);
+    this.blendLook(dt, gx, gy);
     this.placeCamera(dt);
+  }
+
+  /** On the water: the lake's driving, then up a waterfall if pressing into one, or down off a ledge. */
+  private drive(dt: number, throttle: number, steer: number, beatNow: number): void {
+    const surge = beatPulse(beatNow, B.surge); // the engine pulses with the beat, as on the lake
+    const coast = this.boostMode === 'triple' ? B.tripleCoast : B.slingCoast;
+    this.face = -Infinity;
+    if (driveBoat(this.boat, throttle, steer, dt, surge, 0, 0, coast, this.collide) && this.face === -Infinity) {
+      this.bumped = 0.4;
+      if (Math.abs(this.boat.speed) > 60) {
+        sfx.stamp();
+        shake(2, 0.2);
+      }
+    }
+    const w = this.toWorld(this.boat.pos);
+    const deck = deckAt(Math.floor(w.x / SQUARE), Math.floor(w.y / SQUARE), this.yw());
+    const s = this.scale;
+    this.climbing = this.face > -Infinity && throttle > 0;
+    if (this.climbing) {
+      // riding up the face of the falls
+      this.y = Math.min(this.face * s + 2, this.y + T.climb * s * dt);
+      this.vy = 0;
+      if (this.y >= this.face * s) {
+        // at the lip: over the top and onto the water above
+        const f = forward(this.boat);
+        const ahead = { x: this.boat.pos.x + f.x * SQUARE * 0.9 * s, y: this.boat.pos.y + f.y * SQUARE * 0.9 * s };
+        const w2 = this.toWorld(ahead);
+        if (deckAt(Math.floor(w2.x / SQUARE), Math.floor(w2.y / SQUARE), this.face) === this.face) this.boat.pos = ahead;
+        this.climbing = false;
+        this.y = this.face * s;
+        return;
+      }
+      if (Math.floor(this.y / (60 * s)) !== Math.floor((this.y - T.climb * s * dt) / (60 * s))) sfx.putt();
+    } else if (deck !== null && this.y > deck * s + 0.5) {
+      // off a ledge or down a waterfall
+      this.vy -= T.gravity * dt;
+      this.y += this.vy * dt;
+      if (this.y <= deck * s) this.splashDown(deck * s);
+    } else if (deck !== null) {
+      this.y = deck * s;
+      this.vy = 0;
+    }
+  }
+
+  /** Thrown through the air on its arc, until it comes down on the water it was aimed at. */
+  private fly(dt: number): void {
+    const f = this.flight!;
+    f.age += dt;
+    const u = Math.min(1, f.age / f.time);
+    this.boat.pos = { x: f.from.x + (f.to.x - f.from.x) * u, y: f.from.y + (f.to.y - f.from.y) * u };
+    const mid = (f.y0 + f.y1) / 2;
+    const y = f.y0 + (f.y1 - f.y0) * u + 4 * (f.apex - mid) * u * (1 - u);
+    this.vy = (y - this.y) / Math.max(dt, 1e-3);
+    this.y = y;
+    if (u < 1) return;
+    this.flight = null;
+    this.vy = -600; // comes down hard: a big splash
+    this.boat.speed = B.maxSpeed;
+    this.splashDown(this.settle(this.toWorld(this.boat.pos)) * this.scale);
+  }
+
+  private splashDown(at: number): void {
+    const hard = this.vy < -350;
+    this.y = at;
+    this.vy = 0;
+    if (!hard) return;
+    sfx.boom?.();
+    shake(4, 0.3);
+    const s = this.world!.project(this.boat.pos, this.y + 4);
+    fx.burst(s.x, s.y, 30, '#f2fbff', { speed: 160, up: 120, life: 0.8 });
+  }
+
+  /** Sky, fog and light ease toward the colours of the area you are in (darker inside caves). */
+  private blendLook(dt: number, gx: number, gy: number): void {
+    const p = AREAS[this.area];
+    const i = gy * SIZE + gx;
+    const inside = gx >= 0 && gy >= 0 && gx < SIZE && gy < SIZE && TOP[i] > 0 && this.yw() < BOT[i] * STEP && this.yw() >= HGT[i] * STEP - 1;
+    const want = { sky: new THREE.Color(p.sky), fog: new THREE.Color(p.fog), near: p.near, far: p.far, light: p.light };
+    if (inside) {
+      want.sky.lerp(new THREE.Color('#05070d'), 0.75);
+      want.fog.lerp(new THREE.Color('#0a1220'), 0.6);
+      want.near = Math.min(want.near, 300);
+      want.far = Math.min(want.far, 3600);
+      want.light = Math.min(want.light, 0.8);
+    }
+    const k = dt >= 1 ? 1 : 1 - Math.exp(-dt * 1.4);
+    const L = this.look3;
+    L.sky.lerp(want.sky, k);
+    L.fog.lerp(want.fog, k);
+    L.near += (want.near - L.near) * k;
+    L.far += (want.far - L.far) * k;
+    L.light += (want.light - L.light) * k;
+    this.world!.setLook(L.sky, L.fog, L.near * this.scale, L.far * this.scale, L.light);
   }
 
   private placeCamera(dt: number): void {
     const w = this.world!;
+    const s = this.scale;
     // The camera swings round behind the boat a little behind its turns.
     let d = this.boat.heading - this.camHeading;
     while (d > Math.PI) d -= Math.PI * 2;
@@ -293,16 +472,51 @@ export class IslandScene implements Scene {
     this.camHeading += d * Math.min(1, dt * 4);
     const f = { x: Math.cos(this.camHeading), y: Math.sin(this.camHeading) };
     const p = this.boat.pos;
-    const want = new THREE.Vector3(p.x - f.x * T.camBack, this.y + T.camUp, p.y - f.y * T.camBack);
-    // never under the ground behind the boat
-    want.y = Math.max(want.y, this.surface({ x: want.x, y: want.z }) + 40);
+    const air = !!this.flight;
+    const back = this.high ? 5200 * s : T.camBack * (air ? 2.2 : 1);
+    const up = this.high ? 3600 * s : T.camUp * (air ? 1.6 : 1);
+    const head = new THREE.Vector3(p.x, this.y + 30, p.y);
+    // Pull in where rock is between the boat and where the camera wants to be (cliffs, cave roofs).
+    const clearTo = (want: THREE.Vector3): THREE.Vector3 => {
+      const v = new THREE.Vector3();
+      let last = head.clone();
+      for (let k = 1; k <= 14; k++) {
+        v.copy(head).lerp(want, k / 14);
+        if (solidAt(v.x / s, v.z / s, v.y / s - 6)) return last;
+        last = v.clone();
+      }
+      return last;
+    };
+    const full = new THREE.Vector3(p.x - f.x * back, this.y + up, p.y - f.y * back);
+    let best = this.high ? full : clearTo(full);
+    if (best.distanceTo(head) < full.distanceTo(head) * 0.6) {
+      // low and close behind instead (in a cave, under an arch)
+      const low = clearTo(new THREE.Vector3(p.x - f.x * back, this.y + up * 0.3, p.y - f.y * back));
+      if (low.distanceTo(head) > best.distanceTo(head)) best = low;
+    }
     const k = Math.min(1, dt * 8);
-    this.cam.lerp(want, k);
-    if (dt >= 1) this.cam.copy(want);
-    this.look.set(p.x + f.x * T.camAhead, this.y + 20, p.y + f.y * T.camAhead);
+    this.cam.lerp(best, k);
+    if (dt >= 1 || this.high || solidAt(this.cam.x / s, this.cam.z / s, this.cam.y / s - 6)) this.cam.copy(best);
+    if (air) this.look.set(p.x + f.x * 60, this.y + 10, p.y + f.y * 60);
+    else if (this.high) this.look.set(p.x + f.x * 1800 * s, this.y, p.y + f.y * 1800 * s);
+    else {
+      // Looking a little up, so the cliffs are in the picture, and further up when something
+      // big is ahead (a mountain, the Sky Island) so it can be seen from below.
+      const wp = this.toWorld(p);
+      let ang = 0;
+      for (let k = 1; k <= 14; k++) {
+        const d = k * 420;
+        const gx = Math.floor((wp.x + f.x * d) / SQUARE), gy = Math.floor((wp.y + f.y * d) / SQUARE);
+        if (gx < 0 || gy < 0 || gx >= SIZE || gy >= SIZE) break;
+        ang = Math.max(ang, Math.atan2(Math.max(TOP[gy * SIZE + gx], HGT[gy * SIZE + gx]) * STEP - this.yw(), d));
+      }
+      const want = Math.min(T.camTilt, ang * 0.55);
+      this.pitch += (want - this.pitch) * Math.min(1, dt * 1.5);
+      this.look.set(p.x + f.x * T.camAhead, this.y + T.camLift + (T.camBack + T.camAhead) * Math.tan(this.pitch), p.y + f.y * T.camAhead);
+    }
     const fast = Math.max(0, (this.boat.speed - B.maxSpeed) / (topSpeed(B.boostLevels) - B.maxSpeed));
-    w.aim(this.cam, this.look, TUNING.camera.fov + TUNING.camera.boostFov * Math.min(1, fast));
-    const tilt = this.fall > 0 ? -0.25 : 0; // nose down going over a falls
+    w.aim(this.cam, this.look, TUNING.camera.fov + TUNING.camera.boostFov * Math.min(1, air ? 1 : fast));
+    const tilt = air ? Math.max(-0.5, Math.min(0.5, this.vy / 2000)) : this.vy < -50 ? -0.25 : this.climbing ? 0.45 : 0;
     w.placeBoat(p, this.y + this.hopY, this.boat.heading, tilt);
   }
 
@@ -437,13 +651,13 @@ export class IslandScene implements Scene {
     rect(c, Math.round(bx + f.x * 3) - 1, Math.round(by + f.y * 3) - 1, 2, 2, COLORS.text);
     frame(c, Math.round(bx) - 2, Math.round(by) - 2, 5, 5, COLORS.miss);
 
-    if (this.place) text(c, this.place, 8, 8, COLORS.accent);
+    text(c, AREA_NAMES[this.area], 8, 8, COLORS.accent);
+    if (this.landmark) text(c, this.landmark, 8, 18, COLORS.text);
     const gx = Math.floor(at.x / SQUARE);
     const gy = Math.floor(at.y / SQUARE);
-    textR(c, `square ${gx},${gy}  height ${Math.round(this.y / this.scale / T.heightStep)}`, 474, 8, COLORS.dim);
+    textR(c, `square ${gx},${gy}  height ${Math.round(this.yw() / STEP)}`, 474, 8, COLORS.dim);
     const size = `world size x${this.scale}`;
     textR(c, this.flash > 0 ? `${size}   - smaller   = bigger` : size, 474, 18, this.flash > 0 ? COLORS.accent : COLORS.dim);
-    if (this.bumped > 0) text(c, 'bump', 8, 20, COLORS.dim);
     const pace = `boat speed x${this.pace}`;
     textR(c, this.paceFlash > 0 ? `${pace}   , slower   . faster` : pace, 474, 28, this.paceFlash > 0 ? COLORS.accent : COLORS.dim);
     const streak = this.boostMode === 'triple' ? this.triple.streak : this.sling.streak;
@@ -456,9 +670,27 @@ export class IslandScene implements Scene {
     return this.world ? { scene: this.world.scene, camera: this.world.camera } : null;
   }
 
+  /** Debugging: what the camera sees at a point on the screen (-1..1 each way). */
+  pick(nx: number, ny: number): unknown {
+    const r = new THREE.Raycaster();
+    r.setFromCamera(new THREE.Vector2(nx, ny), this.world!.camera);
+    const hit = r.intersectObjects(this.world!.scene.children, true)[0];
+    if (!hit) return null;
+    const m = hit.object as THREE.Mesh;
+    const col = (m.geometry.getAttribute('color') as THREE.BufferAttribute | undefined);
+    const k = hit.face ? hit.face.a : 0;
+    return { dist: hit.distance, point: hit.point.toArray().map(Math.round), basic: m.material instanceof THREE.MeshBasicMaterial, color: col ? [col.getX(k), col.getY(k), col.getZ(k)].map((v) => Math.round(v * 255)) : null, normal: hit.face?.normal.toArray().map((v) => +v.toFixed(2)) };
+  }
+
+  /** For checking speed: the ground's triangle count. */
+  triangles(): number {
+    return this.world?.triangles ?? 0;
+  }
+
   /** For the browser tests. Positions and heights are in painted-world units. */
-  debug(): { x: number; y: number; height: number; speed: number; onWater: boolean; place: string | null; scale: number; pace: number; boost: BoostMode; triples: number; streak: number } {
+  debug(): { x: number; y: number; height: number; speed: number; onWater: boolean; area: string; scale: number; pace: number; boost: BoostMode; triples: number; streak: number; flying: boolean; flights: number } {
     const at = this.toWorld(this.boat.pos);
-    return { x: at.x, y: at.y, height: this.y / this.scale, speed: this.boat.speed, onWater: onWater(at), place: this.place, scale: this.scale, pace: this.pace, boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak };
+    const deck = deckAt(Math.floor(at.x / SQUARE), Math.floor(at.y / SQUARE), this.yw());
+    return { x: at.x, y: at.y, height: this.yw(), speed: this.boat.speed, onWater: !this.flight && deck !== null && Math.abs(deck - this.yw()) < 2, area: AREA_NAMES[this.area], scale: this.scale, pace: this.pace, boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak, flying: !!this.flight, flights: this.flights };
   }
 }
