@@ -272,6 +272,9 @@ export const TUNING = {
     colourSteps: 12, // brightness snaps to this many flat steps (fewer = bolder bands; no dithering)
     outline: 0.55, // how dark the outlines are (0 = none, 1 = black)
     outlineEdge: 0.15, // how sharp an edge must be to get an outline (lower = more outlines)
+    outlineFar: 9000, // units: outlines fade out by this distance
+    rim: 0.6, // how bright the light rim on the top edge of a shape against the sky (0 = a dark outline there too)
+    coolShadows: 0.7, // how much the dark parts lean blue (0 = not at all)
   },
 
   islandCam: {

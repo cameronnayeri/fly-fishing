@@ -275,6 +275,8 @@ export class IslandScene implements Scene {
         const gx = Math.round(m.x + Math.cos((a / 24) * Math.PI * 2) * r), gy = Math.round(m.y + Math.sin((a / 24) * Math.PI * 2) * r);
         const d = deckAt(gx, gy, 1e9) ?? deckAt(gx, gy, 0);
         if (d === null) continue;
+        // not right beside the summit ramp (the camera would end up inside it)
+        if (MARKS.some((k) => k.type === 'ramp' && Math.hypot(k.x - gx, k.y - gy) < 10)) continue;
         this.boat = makeBoat(this.fromWorld({ x: (gx + 0.5) * SQUARE, y: (gy + 0.5) * SQUARE }), this.boat.heading);
         this.reset(false);
         this.say(AREA_NAMES[area], 2);
@@ -453,6 +455,11 @@ export class IslandScene implements Scene {
   /** The browser tests' boost bot (?bot=boost), when the fishing is running the island. */
   runBot(t: number): void {
     if (this.bot) this.botStep(t);
+  }
+
+  /** The view from high above (V), on or off. */
+  setHigh(on: boolean): void {
+    this.high = on;
   }
 
   /** Which square (as a fraction) a boat-space point is over. */
@@ -680,7 +687,7 @@ export class IslandScene implements Scene {
     // the time of day, when the fishing is running it: dusk warms it, night darkens it
     const sky = L.sky.clone().lerp(DUSK.sky, this.glow * 0.5).lerp(NIGHT.sky, this.night * 0.92);
     const fog = L.fog.clone().lerp(DUSK.fog, this.glow * 0.4).lerp(NIGHT.fog, this.night * 0.85);
-    this.world!.setLook(sky, fog, L.near * this.scale, L.far * this.scale, L.light * (1 - 0.65 * this.night));
+    this.world!.setLook(sky, fog, L.near * this.scale, L.far * this.scale, L.light * (1 - 0.95 * this.night));
     this.world!.setNight(this.night);
   }
 

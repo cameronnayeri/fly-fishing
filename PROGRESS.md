@@ -5,7 +5,52 @@
 **How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or add
 `?scene=island` to the address).
 
-**Newest of all: the camera and the music.**
+**Overnight (what you asked for before bed). Everything below is on the island.**
+
+*How to try it:* open `play/fly-game.html`, pick **The island**.
+
+1. **The lighthouse keeper.** Drive east from the start: there is a red and white
+   lighthouse on the point. Slow down near it and press **F**. The first time, he gives
+   you the fish book and the chart. After that, every few new kinds in your book earns
+   something: the popper (3 kinds), a bigger cooler (5), the jig (8), a storm lantern that
+   lights more water at night (12), a list of places that puts nearby fish on the corner
+   map (16), a twin motor and a bigger hold (21), and the lighthouse key (28). He also
+   buys the fish in your cooler and sells a few things off his shelf. His lines are in
+   `src/data/keeper.ts` if you want to rewrite any.
+2. **Selling.** Fish you land go in the cooler (4 to start). The keeper pays more for
+   rare fish and a lot more for monsters.
+3. **TAB opens your pack:** the fish book (every kind, with a picture drawn from its
+   model, dark until you catch it, and where it lives), the map (the island, the
+   lighthouse, you, and how much of each area's fish you have found), and the tackle box
+   (lures, coins, the cooler, what you own). On the island you start with only the Fly.
+4. **27 new fish.** Every area has its everyday fish, a rare one and a monster or two.
+   Some monsters are lovely on purpose: the Glass Ray in the cove, the Emberfin in the
+   canyon, the Lumen Moth in the caves, the Lilyback in the swamp (it has a lily pad
+   with a flower on its back), the Spraywing at the falls, the Halcyon on the Sky
+   Island. There is a Bluefin Tuna out at sea. They use the simple shapes for now.
+5. **Each area's fish fight differently**, borrowed from other rhythm games (notes in
+   `docs/research/rhythm-mechanics.md`): echo runs in the canyon (out and straight back,
+   like an osu! slider), notes that fade before their ring closes in the gorge (osu!
+   Hidden), off-beats and sticky holds in the swamp, drumrolls in Valley Town (hit as
+   many times as you can, from Taiko), streams at the falls, whirlpools on the mountain
+   (circle the fish with the mouse, like osu! spinners), and slow sparse notes and long
+   holds at the summit and on the Sky Island.
+6. **Music.** Each area has its own tempo now, faster the further in you go. Up the
+   mountain the tempo climbs with height, then drops right down at the summit, and the
+   Sky Island is slowest of all (still no drums). Each track also has an A part and a B
+   part with a tune over it, and little fills, so it is not four bars on repeat.
+   **Untested by ear,** like all the music: tell me which areas work.
+7. **Shaders.** Outlines fade out with distance (far cliffs were turning to scribble),
+   the tops of shapes against the sky get a light rim instead of a dark line, shadows
+   lean blue and highlights warm, there are slow pixel clouds in the sky, the sparkles
+   on the water are calmer, and night is properly dark with blue moonlight (your lantern
+   matters now).
+8. **The fish viewer** (menu: Fish models) has the refined Bluegill and Bogwump with
+   three skins each. PixelLab could not be reached from here; see QUESTIONS 52.
+
+*Keys on the island:* TAB pack, F lighthouse, L next lure, T skip ahead in the day.
+
+**Before that: the camera and the music.**
 - The camera sits lower and a little further back, and the whole boat is always in the
   picture while you drive. It still looks up toward big things, but only as far as it can
   without losing the boat.
@@ -313,6 +358,17 @@ Nothing.
 
 ## Log
 
+- 2026-12-01 overnight, 11.8: music.setBaseTempo (changes at a bar line, held during
+  fights); styles get a 16-bar form. New phrases in data/fish.ts; patterns.ts makes
+  echo runs and holds (flags on run notes) and roll/spin notes; fight.ts judges rolls
+  (hits in the window) and spins (angle travelled round the note); fight-view draws them
+  and fading notes. 27 species in data/pond.ts with area pools in island/island-fish.ts.
+  data/items.ts, data/keeper.ts, lake/pack.ts (pure, tested), collection/portraits.ts
+  (a throwaway renderer draws each model once), scenes/pack-ui.ts (book, map, tackle,
+  keeper, drawn on the canvas). ESC inside a screen closes it (Scene.wantsEscape).
+  Shaders: outline fade and rim in the pixel pass, cool/warm grade, clouds in the dome,
+  night light down to 5% with a moon-blue sun. Browser tests 08 (viewer), 09 (pack and
+  keeper), 10 (rolls, spins, fading notes). verify now takes about 11 minutes.
 - 2026-12-01, 11.6: island camera camBack 175, camUp 58, plus camBoatFrame: after the
   tilt is worked out, the look point is lowered if needed so the boat stays within 40% of
   the half-screen below the middle. Music: core/styles.ts holds the arrangements (the

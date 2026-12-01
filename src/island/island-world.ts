@@ -17,7 +17,7 @@ import { H, W } from '../core/screen';
 import { AREA, BOT, HGT, isWaterCode, MARKS, SIZE, SQUARE, STEP, TERR, TOP, TOPT, WORLD } from '../data/island';
 import { TUNING } from '../tuning';
 import { KEEPER } from '../data/keeper';
-import { fancyWater, fxTime, Post, SkyDome } from './island-fx';
+import { fancyWater, fxTime, Post, SkyDome, waterGlow } from './island-fx';
 
 const T = TUNING.island;
 
@@ -157,6 +157,8 @@ class Builder {
 
 const lambert = (color: string): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
+const MOON = new THREE.Color('#7d93c8'); // moonlight
+
 export class IslandWorld {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(TUNING.camera.fov, W / H, 8, 60000);
@@ -174,6 +176,7 @@ export class IslandWorld {
   private plainWater = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private fxWater = fancyWater();
   private fx = false;
+  private nightK = 0; // 0 day to 1 night: the sun turns to moonlight
   private pixel: number = TUNING.islandFx.pixelSize;
   private light = 1.6;
   private geysers: THREE.Mesh[] = [];
@@ -582,12 +585,12 @@ export class IslandWorld {
       this.ambient.intensity = l * F.ambient;
       this.hemi.intensity = l * F.skyLight;
       this.sun.intensity = l * F.sunIntensity;
-      this.sun.color.set('#fff1d6');
+      this.sun.color.set('#fff1d6').lerp(MOON, this.nightK);
     } else {
       this.ambient.intensity = l;
       this.hemi.intensity = 0;
       this.sun.intensity = l;
-      this.sun.color.set('#ffffff');
+      this.sun.color.set('#ffffff').lerp(MOON, this.nightK * 0.6);
     }
   }
 
@@ -598,7 +601,9 @@ export class IslandWorld {
 
   /** Night darkens the plain (unlit) water too; 0 day to 1 night. */
   setNight(n: number): void {
+    this.nightK = n;
     this.plainWater.color.setScalar(1 - 0.6 * n);
+    waterGlow.value = TUNING.islandFx.waterGlow * (1 - 0.65 * n);
   }
 
   /** Effects on or off (G). */

@@ -154,3 +154,16 @@ being that, which is the big piece of work in this list.
     file. The six skins in the fish viewer are pixel art painted in code instead, 64 x 32
     each. If you make skins in PixelLab, export them at that size (or a multiple), facing
     right, tail on the left, and attach them: each Skin has an `image` slot for a file.
+53. **The keeper's milestones** are at 1, 3, 5, 8, 12, 16, 21 and 28 kinds (of 38). Easy
+    to move in `src/data/items.ts`. For now the lighthouse key lets you climb to the lamp
+    (the high view of the whole island). Should the top be more: an ending, a secret?
+54. **Selling prices** are rough (an everyday fish a few coins, a monster over a
+    hundred). The shelf has only three things. What else should money buy? Boat paint,
+    a bigger boost, fishing spots, decorations for the lighthouse?
+55. **The lake still has all four lures** from the start and no keeper; only the island
+    uses the pack's lures. Should the lake become part of the island (a pond somewhere on
+    it), or stay a separate practice mode?
+56. **Fish fights on the island use the lake's fight screen.** The new moves are drawn
+    plainly (a drum, a whirlpool). They will want real art with the rest.
+57. **Summit camera.** Pressing 7 can drop you right beside the orange ramp, and the
+    camera ends up inside it. Driving away fixes it. Worth a proper fix with the props.

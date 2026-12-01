@@ -26,6 +26,7 @@ export interface PackHost {
   night: () => boolean;
   lure: () => string;
   setLure: (key: string) => void;
+  climb?: () => void; // the lighthouse key: up to the lamp, to look at the whole island
   chart?: () => { picture: HTMLCanvasElement; size: number; boat: { x: number; y: number }; keeper: { x: number; y: number }; areas: { name: string; x: number; y: number }[] };
 }
 
@@ -409,6 +410,13 @@ export class PackUI {
     y += 20;
     this.button(c, 14, y, 200, 15, 'SHOW HIM THE BOOK', false, () => this.openKeeper());
     y += 20;
+    if (owns(pack, 'key') && this.host.climb) {
+      this.button(c, 14, y, 200, 15, 'CLIMB TO THE LAMP', false, () => {
+        this.close();
+        this.host.climb!();
+      });
+      y += 20;
+    }
     this.button(c, 14, y, 200, 15, 'LEAVE', false, () => this.close());
     if (this.note) {
       let ny = 140;

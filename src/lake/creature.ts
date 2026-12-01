@@ -100,7 +100,7 @@ export function buildCreature(look: Look): Creature {
     add(ball(G * 0.3, G * 0.25, G * 0.3), mat('#f2a6c4'), G * 0.4, G * 1.15, G * 0.2);
   }
   // A round bell of a head.
-  if (extras.includes('bell')) add(ball(L * 0.2, G * 1.2, G * 1.05), body, L * 0.28, G * 0.2, 0);
+  if (extras.includes('bell')) add(ball(L * 0.18, G * 1.2, G * 0.5), body, L * 0.26, G * 0.25, 0); // narrow, so the eyes show either side
   // A dome of stone over its back.
   if (extras.includes('shell')) add(new THREE.DodecahedronGeometry(1, 0).scale(L * 0.36, G * 0.9, G * 1.1), mat('#8b8478'), -L * 0.02, G * 0.55, 0);
   // Spots or a lamp that shine by themselves.

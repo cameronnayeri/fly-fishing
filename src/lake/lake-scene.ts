@@ -137,6 +137,12 @@ export class LakeScene implements Scene {
       lure: () => this.lure.key,
       setLure: (key) => this.pickLure(lureByKey(key), now()),
       chart: isle ? () => isle.chart() : undefined,
+      climb: isle
+        ? () => {
+            isle.setHigh(true);
+            this.say('From the gallery the whole island turns slowly under the lamp. V to come back down.', now(), 6);
+          }
+        : undefined,
     });
     if (isle) {
       this.name = 'island';

@@ -124,17 +124,28 @@ async function driveUntil(p, done, secs) {
 // The dials and the area keys.
 {
   const p = await open(b, '?scene=island&fx=0&scale=1&boatspeed=1');
+  // The same drive from the start at x1 and then at x3, in the same page, so how fast the
+  // test browser happens to draw cancels out.
+  const drive = async () => {
+    const a = await state(p);
+    await p.keyboard.down('KeyW');
+    await sleep(3000);
+    await p.keyboard.up('KeyW');
+    const z2 = await state(p);
+    return { d: Math.hypot(z2.x - a.x, z2.y - a.y), z: z2 };
+  };
+  const one = await drive();
+  await p.keyboard.press('KeyR'); // back to the start, standing still
+  await sleep(300);
   for (let k = 0; k < 4; k++) { // x1 to x1.5, x2, x2.5, x3
     await p.keyboard.press('Period');
     await sleep(150);
   }
   const s = await state(p);
   check(s.pace === 3, `. four times makes the boat x3 (x${s.pace})`);
-  await p.keyboard.down('KeyW');
-  await sleep(5000);
-  await p.keyboard.up('KeyW');
-  const z = await state(p);
-  check(Math.hypot(z.x - s.x, z.y - s.y) > 600 && z.onWater, `it covers more water (${Math.round(Math.hypot(z.x - s.x, z.y - s.y))} units) and stays on it`);
+  const three = await drive();
+  const z = three.z;
+  check(three.d > one.d * 2 && z.onWater, `it covers far more water than at x1 (${Math.round(three.d)} units against ${Math.round(one.d)}) and stays on it`);
   await p.keyboard.press('Minus');
   await sleep(200);
   const w = await state(p);

@@ -384,6 +384,22 @@ the map. dont get approval from me until you complete the entire build out."
       Done when: ?scene=fishview shows both fish in every skin, by key and by click
       (browser test).
 
+- [x] 11.8 Overnight list (Cameron, 2026-12-01, "flesh out as many details as you can"),
+      with his answers: the tempo climbs up the mountain then drops slow at the summit and
+      the Sky Island; each area's move lives in the fish fights; fish can be sold; the
+      professor is an old lighthouse keeper.
+      - Music: an own tempo per area (faster further in; mountain 120 to 144, summit 72,
+        Sky Island 60 with no drums), a 16-bar form with a tune in the B part and fills.
+      - Research: docs/research/rhythm-mechanics.md, one rhythm-game move per area.
+      - Fish: 27 new species across the areas, real and monster, not all ugly.
+      - Moves: echo runs, off-beats, sticky holds, streams, the slow count (phrases);
+        drumrolls and whirlpools (new notes); fading notes in the gorge.
+      - Fish book with pictures, the map, the tackle box (TAB); the cooler and selling;
+        the lighthouse keeper (F) with book milestones and a shelf.
+      - Shaders: outlines fade with distance, light rims on top edges, cool shadows and
+        warm highlights, pixel clouds, calmer sparkle, darker nights with moonlight.
+      Done when: verify passes with unit and browser tests for each part.
+
 **GATE 1 again. Stop.** Cameron drives Crescent Mountain. The questions: does it feel
 vertical enough, do the areas feel distinct, and which places want more in them?
 

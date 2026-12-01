@@ -8,7 +8,7 @@ import { frame, panel, rect, text, textC, textR, type Ctx } from '../core/draw';
 import { input } from '../core/input';
 import { scenes, type Params, type Scene } from '../core/scenes';
 import { H, W } from '../core/screen';
-import { POND } from '../data/pond';
+import { POND, POND_ORDER } from '../data/pond';
 import { buildCreature } from '../lake/creature';
 import { MODELS, skinPicture, type FishModel } from '../collection/fish-models';
 import { SKINS } from '../collection/fish-skins';
@@ -21,6 +21,10 @@ interface Button {
   label: string;
   go: () => void;
 }
+
+/** Every fish: the refined ones first (they have skins), then the rest with their simple models. */
+const ORDER = [...MODELS.map((m) => m.key), ...POND_ORDER.filter((k) => !MODELS.some((m) => m.key === k))];
+const refined = (key: string) => MODELS.find((m) => m.key === key);
 
 export class FishViewScene implements Scene {
   name = 'fishview';
@@ -58,7 +62,7 @@ export class FishViewScene implements Scene {
 
   enter(params: Params): void {
     input.clear();
-    const i = MODELS.findIndex((m) => m.key === params.fish);
+    const i = ORDER.indexOf(params.fish);
     if (i >= 0) this.fish = i;
     if (params.skin !== undefined) this.skin = Math.max(0, Math.min(3, Number(params.skin) || 0));
     this.rebuild();
@@ -69,14 +73,15 @@ export class FishViewScene implements Scene {
     this.stand.clear();
     this.model = null;
     this.old = null;
-    const m = MODELS[this.fish];
-    const look = POND[m.key].look;
-    if (this.skin === 0) {
+    const key = ORDER[this.fish];
+    const m = refined(key);
+    const look = POND[key].look;
+    if (this.skin === 0 || !m) {
       this.old = buildCreature(look).group;
       this.stand.add(this.old);
       this.picture = null;
     } else {
-      const skin = SKINS[m.key][this.skin - 1];
+      const skin = SKINS[key][this.skin - 1];
       this.model = m.build(skin);
       this.stand.add(this.model.group);
       this.picture = skinPicture(skin);
@@ -88,7 +93,7 @@ export class FishViewScene implements Scene {
   }
 
   private next(d: number): void {
-    this.fish = (this.fish + d + MODELS.length) % MODELS.length;
+    this.fish = (this.fish + d + ORDER.length) % ORDER.length;
     this.rebuild();
   }
 
@@ -125,7 +130,7 @@ export class FishViewScene implements Scene {
 
     this.model?.animate(this.time);
     this.stand.rotation.y = this.yaw;
-    const look = POND[MODELS[this.fish].key].look;
+    const look = POND[ORDER[this.fish]].look;
     const d = look.len * 2.4 * this.zoom;
     this.camera.position.set(0, Math.sin(this.pitch) * d, Math.cos(this.pitch) * d);
     this.camera.lookAt(0, look.girth * 0.1, 0);
@@ -136,9 +141,9 @@ export class FishViewScene implements Scene {
   }
 
   draw(c: Ctx): void {
-    const key = MODELS[this.fish].key;
+    const key = ORDER[this.fish];
     const sp = POND[key];
-    const skins = SKINS[key];
+    const skins = SKINS[key] ?? [];
     this.buttons = [];
     const button = (x: number, y: number, w: number, h: number, label: string, on: boolean, go: () => void): void => {
       panel(c, x, y, w, h, on ? '#3d4250' : COLORS.panel);
@@ -151,7 +156,7 @@ export class FishViewScene implements Scene {
     text(c, sp.name.toUpperCase(), 8, 20, COLORS.accent);
     text(c, `${sp.kind}  ${sp.cm[0]}-${sp.cm[1]} cm`, 8, 30, COLORS.dim);
     text(c, sp.blurb, 8, 40, COLORS.text);
-    textR(c, `${this.fish + 1} / ${MODELS.length}`, W - 8, 8, COLORS.dim);
+    textR(c, `${this.fish + 1} / ${ORDER.length}`, W - 8, 8, COLORS.dim);
 
     // next and previous fish
     button(6, H / 2 - 12, 18, 24, '<', false, () => this.next(-1));
@@ -160,9 +165,9 @@ export class FishViewScene implements Scene {
     // the skins
     const bw = 104;
     const x0 = Math.round(W / 2 - (bw * 4 + 6 * 3) / 2);
-    button(x0, H - 46, bw, 16, '0  OLD MODEL', this.skin === 0, () => this.pick(0));
+    button(x0, H - 46, bw, 16, '0  OLD MODEL', this.skin === 0 || !skins.length, () => this.pick(0));
     skins.forEach((s, i) => button(x0 + (bw + 6) * (i + 1), H - 46, bw, 16, `${i + 1}  ${s.name.toUpperCase()}`, this.skin === i + 1, () => this.pick(i + 1)));
-    const note = this.skin === 0 ? 'the solid-colour model the game uses now, to compare' : skins[this.skin - 1].note;
+    const note = !skins.length ? 'no skins yet: the simple model the game uses now' : this.skin === 0 ? 'the solid-colour model the game uses now, to compare' : skins[this.skin - 1].note;
     textC(c, note, W / 2, H - 26, COLORS.text);
     textC(c, 'drag to turn   wheel to zoom   A / D next fish   1 2 3 skins   SPACE spin', W / 2, H - 12, COLORS.dim);
 
@@ -180,7 +185,8 @@ export class FishViewScene implements Scene {
 
   /** What the tests read. */
   debug(): { fish: string; skin: number; skinName: string } {
-    const key = MODELS[this.fish].key;
-    return { fish: key, skin: this.skin, skinName: this.skin ? SKINS[key][this.skin - 1].name : 'old model' };
+    const key = ORDER[this.fish];
+    const sk = SKINS[key];
+    return { fish: key, skin: this.skin, skinName: this.skin && sk ? sk[this.skin - 1].name : 'old model' };
   }
 }
