@@ -29,7 +29,7 @@ export class PondLogScene implements Scene {
     textR(c, 'Biggest', 370, 36, COLORS.dim);
     POND_ORDER.forEach((key, i) => {
       const sp = POND[key];
-      const y = 50 + i * 20;
+      const y = 48 + i * 18;
       const e = got[key];
       const col = sp.kind === 'monster' ? COLORS.jump : sp.kind === 'rare' ? COLORS.perfect : COLORS.text;
       rect(c, 56, y + 1, 6, 6, e ? sp.look.body : '#2a2c33');
@@ -39,7 +39,7 @@ export class PondLogScene implements Scene {
         textR(c, String(e.n), 300, y);
         textR(c, `${e.best} cm`, 370, y);
       } else {
-        text(c, sp.kind === 'common' ? '? ? ?' : sp.kind === 'rare' ? '? ? ?   rare' : '? ? ?   monster', 70, y, COLORS.dim);
+        text(c, (sp.kind === 'common' ? '? ? ?' : sp.kind === 'rare' ? '? ? ?   rare' : '? ? ?   monster') + (sp.nightOnly ? '   (after dark)' : ''), 70, y, COLORS.dim);
       }
     });
     textC(c, `${Object.keys(got).length} of ${POND_ORDER.length} found.   click to go back`, W / 2, H - 14, COLORS.text);

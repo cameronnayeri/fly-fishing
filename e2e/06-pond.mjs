@@ -146,6 +146,47 @@ for (const [lure, field, want] of [['popper', 'hitScale', 1.45 * 1.6], ['fly', '
   }
 }
 
+// Day and night.
+{
+  const lanternjaw = (d) => d.fish.some((f) => f.species === 'lanternjaw' && f.state !== 'gone');
+  const p = await open(b, '?scene=pond&seed=3&time=day');
+  let d = await state(p);
+  check(d.part === 'day' && !d.night, `it starts in the day when asked (${d.part})`);
+  check(!lanternjaw(d), 'no Lanternjaw anywhere in the day');
+  const p0 = d.phase;
+  await sleep(4000);
+  d = await state(p);
+  check(d.phase > p0, 'the day moves on as the music plays');
+  // T skips: day to dusk to night.
+  await p.keyboard.press('KeyT');
+  await sleep(300);
+  check((await state(p)).part === 'dusk', 'T skips to dusk');
+  await p.keyboard.press('KeyT');
+  await sleep(4500);
+  d = await state(p);
+  check(d.night && d.part === 'night', 'T again skips to night');
+  check(lanternjaw(d), 'and Lanternjaw is out');
+  check(d.fish.some((f) => f.species === 'bullhead' && f.state !== 'gone'), 'and so are the bullheads');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+{
+  // A bullhead at night: its little fight has a jump in it, and the bot lands it.
+  const p = await open(b, '?scene=pondsmall&seed=4&species=bullhead&time=night&bot=loop');
+  let d = await state(p);
+  let jumps = false;
+  for (let i = 0; i < 150 && d.caught < 1; i++) {
+    await sleep(200);
+    d = await state(p);
+    jumps ||= await p.evaluate(() => !!window.__game.lake.fight && window.__game.lake.fight.notes.some((n) => n.kind === 'jump'));
+  }
+  check(jumps, 'the bullhead teaches letting go: its fight has a jump');
+  check(d.caught >= 1 && d.last.species === 'bullhead', 'and the bot lands it');
+  await p.evaluate(() => localStorage.removeItem('pond.time'));
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
 // Casting again with the line already on the water reaches farther.
 {
   const p = await open(b, '?scene=pond&seed=3&near=7&species=pike');

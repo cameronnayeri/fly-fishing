@@ -2,6 +2,7 @@
 // Rare fish and monsters get the full rhythm fight; `fight` is its shape.
 
 import type { Size } from './fish';
+import { TUNING } from '../tuning';
 
 export interface PatternCfg {
   beats: number;
@@ -36,6 +37,14 @@ export interface PondSpecies {
    */
   mini?: Record<string, number>;
   teaches?: string;
+  alwaysJumps?: boolean; // its little fight always has a jump in it (that is what it teaches)
+  nightOnly?: boolean; // only about after dark
+}
+
+/** The shape of an ordinary fish's little fight. A big one, or one that teaches jumps, gets a bar more with a jump in it. */
+export function miniCfg(sp: PondSpecies, big: boolean): PatternCfg {
+  const long = big || !!sp.alwaysJumps;
+  return { beats: TUNING.quick.miniBeats + (long ? 4 : 0), jumps: long ? 1 : 0, phrases: sp.mini ?? { q4: 1 } };
 }
 
 /** A creature's instrument. `harmony` is how many chord tones away its second note sits (negative = below). */
@@ -69,6 +78,14 @@ const list: PondSpecies[] = [
     teaches: 'holds',
     blurb: 'Small, orange, proud of it.',
     look: { len: 12, girth: 5.5, body: '#d98a3a', belly: '#f0d66a', fin: '#4f8f8a' },
+  },
+  {
+    key: 'bullhead', name: 'Bullhead', kind: 'common', tier: 'small', cm: [20, 35], fight: null, nightOnly: true,
+    blurb: 'Only comes out after dark. All whiskers, no manners.',
+    look: { len: 18, girth: 5, body: '#4a3f35', belly: '#c9b48a', fin: '#2e2822', extras: ['whiskers'] },
+    mini: { q4: 1 },
+    teaches: 'let go',
+    alwaysJumps: true,
   },
   {
     key: 'bass', name: 'Lunker Bass', kind: 'rare', tier: 'medium', cm: [38, 56],
@@ -113,7 +130,7 @@ const list: PondSpecies[] = [
     voice: { wave: 'sawtooth', octave: 3, ring: 0.1, harmony: 2, vol: 0.08 },
   },
   {
-    key: 'lanternjaw', name: 'Lanternjaw', kind: 'monster', tier: 'large', cm: [180, 300],
+    key: 'lanternjaw', name: 'Lanternjaw', kind: 'monster', tier: 'large', cm: [180, 300], nightOnly: true,
     blurb: 'Should be a mile under the sea. Is in a pond. Will not explain.',
     look: { len: 50, girth: 14, body: '#4a3d6b', belly: '#7a6aa0', fin: '#2f2748', eyes: 'one', extras: ['lantern', 'tusks'] },
     fight: { beats: 56, jumps: 4, phrases: { dbl: 2, dbl2: 2, trip: 3, gallop: 3, run2: 1, run3: 2, runrun: 2 } },

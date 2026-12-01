@@ -42,7 +42,11 @@ const C = {
   log: '#6e4f33',
   ramp: '#d9a64c',
 };
-const WATER = new THREE.Color(C.water);
+// The look of the lake by day, at dusk and dawn, and at night.
+const DAY = { sky: '#a9d3e6', water: '#3f6f8a', glint: '#5b8ba6', land: '#6e8f52', sand: '#c9b98a', pad: '#5c9a55', flower: '#e8a3b8' };
+const GLOW = { sky: '#e9a77c', water: '#4a5d78', glint: '#8a7f8e', land: '#6f7548', sand: '#c99b74', pad: '#5d7d48', flower: '#e8a3b8' };
+const NIGHT = { sky: '#121831', water: '#15253a', glint: '#2a4766', land: '#1c2b22', sand: '#3b3832', pad: '#1f3a26', flower: '#6a4a5a' };
+const LAMP = '#4b7a96'; // the water in the lantern's light
 const GLINT_TILE = 1500; // world units: the patch of water detail that repeats around the boat
 
 const lambert = (color: string): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -58,6 +62,13 @@ export class LakeWorld {
   readonly rod = new THREE.Group(); // tilts with each stroke
   readonly fly: THREE.Mesh;
   readonly water: THREE.Mesh;
+  // The materials the time of day recolors. Lit (Lambert) things darken by themselves as the light goes.
+  private mats = { water: flat(C.water), sand: flat(C.sand), land: flat(C.land), glint: flat(C.glint), pad: flat(C.pad), flower: flat(C.flower), pool: flat(C.water) };
+  private ambient = new THREE.AmbientLight(0xffffff, 1.7);
+  private sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  private sky = new THREE.Group(); // stars and the moon, shown at night
+  private tmp = new THREE.Color();
+  readonly lampPool: THREE.Mesh; // the boat's lantern light on the water at night
   private glints: THREE.InstancedMesh;
   private glintAt: { x: number; y: number; a: number }[] = [];
   private drops: { m: THREE.Mesh; v: THREE.Vector3; live: boolean }[] = [];
@@ -74,18 +85,17 @@ export class LakeWorld {
   constructor() {
     const s = this.scene;
     s.background = new THREE.Color(C.sky);
-    s.add(new THREE.AmbientLight(0xffffff, 1.7));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    sun.position.set(-300, 600, 200);
-    s.add(sun);
+    s.add(this.ambient);
+    this.sun.position.set(-300, 600, 200);
+    s.add(this.sun);
 
     const down = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.rotateX(-Math.PI / 2);
-    this.water = new THREE.Mesh(down(new THREE.CircleGeometry(LAKE_R + 6, 64)), flat(C.water));
+    this.water = new THREE.Mesh(down(new THREE.CircleGeometry(LAKE_R + 6, 64)), this.mats.water);
     s.add(this.water);
-    const sand = new THREE.Mesh(down(new THREE.RingGeometry(LAKE_R - 8, LAKE_R + 14, 64)), flat(C.sand));
+    const sand = new THREE.Mesh(down(new THREE.RingGeometry(LAKE_R - 8, LAKE_R + 14, 64)), this.mats.sand);
     sand.position.y = 0.4;
     s.add(sand);
-    const land = new THREE.Mesh(down(new THREE.RingGeometry(LAKE_R + 12, LAKE_R + 9000, 64)), flat(C.land));
+    const land = new THREE.Mesh(down(new THREE.RingGeometry(LAKE_R + 12, LAKE_R + 9000, 64)), this.mats.land);
     land.position.y = 0.6;
     s.add(land);
 
@@ -107,7 +117,7 @@ export class LakeWorld {
         const isle = new THREE.Mesh(new THREE.CylinderGeometry(k.r * 0.92, k.r, 7, 12), lambert(C.land));
         isle.position.set(k.x, 3, k.y);
         s.add(isle);
-        const beach = new THREE.Mesh(down(new THREE.CircleGeometry(k.r + 5, 14)), flat(C.sand));
+        const beach = new THREE.Mesh(down(new THREE.CircleGeometry(k.r + 5, 14)), this.mats.sand);
         beach.position.set(k.x, 0.5, k.y);
         s.add(beach);
         for (const [dx, dz, hh] of [[8, -6, 120], [-34, 20, 90], [30, 34, 80]]) {
@@ -130,12 +140,12 @@ export class LakeWorld {
     }
 
     PADS.forEach((p, i) => {
-      const pad = new THREE.Mesh(down(new THREE.CircleGeometry(6 + (i % 3) * 2, 7)), flat(C.pad));
+      const pad = new THREE.Mesh(down(new THREE.CircleGeometry(6 + (i % 3) * 2, 7)), this.mats.pad);
       pad.position.set(p.x, 0.5, p.y);
       pad.rotation.y = i;
       s.add(pad);
       if (i % 6 === 0) {
-        const fl = new THREE.Mesh(new THREE.SphereGeometry(2.2, 5, 4), flat(C.flower));
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(2.2, 5, 4), this.mats.flower);
         fl.position.set(p.x, 1.6, p.y);
         s.add(fl);
       }
@@ -168,7 +178,7 @@ export class LakeWorld {
     // Streaks of light on the water. They are what makes movement readable, and they
     // stretch on the beat.
     const N = 520;
-    this.glints = new THREE.InstancedMesh(down(new THREE.PlaneGeometry(1, 1)), flat(C.glint), N);
+    this.glints = new THREE.InstancedMesh(down(new THREE.PlaneGeometry(1, 1)), this.mats.glint, N);
     // They are laid out on one tile that repeats around the boat, so there is water
     // detail wherever you go without drawing the whole lake's worth.
     for (let i = 0; i < N; i++) this.glintAt.push({ x: (r() - 0.5) * GLINT_TILE, y: (r() - 0.5) * GLINT_TILE, a: r() });
@@ -208,6 +218,13 @@ export class LakeWorld {
     const bench = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 13.5), lambert(C.wood));
     bench.position.set(-10, 7, 0);
     this.boat.add(bench);
+    // A lantern on a pole at the bow. It is always lit; at night it is how you see.
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(1.2, 14, 1.2), lambert(C.motor));
+    pole.position.set(18, 12, 0);
+    this.boat.add(pole);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.4, 3.4), flat('#ffe08a'));
+    lamp.position.set(18, 20, 0);
+    this.boat.add(lamp);
     const motor = new THREE.Mesh(new THREE.BoxGeometry(6, 9, 6), lambert(C.motor));
     motor.position.set(-22, 7, 0);
     this.boat.add(motor);
@@ -232,6 +249,27 @@ export class LakeWorld {
     this.rod.add(rodMesh);
     s.add(this.boat);
 
+    this.lampPool = new THREE.Mesh(down(new THREE.CircleGeometry(TUNING.day.lampRadius, 24)), this.mats.pool);
+    this.lampPool.position.y = 0.12;
+    this.lampPool.visible = false;
+    s.add(this.lampPool);
+
+    // Stars and a moon on a dome that travels with the camera.
+    const star = flat('#e8edf7');
+    const starGeo = new THREE.BoxGeometry(26, 26, 26);
+    for (let i = 0; i < 240; i++) {
+      const a = r() * Math.PI * 2;
+      const up = 0.08 + r() * 1.2;
+      const m = new THREE.Mesh(starGeo, star);
+      m.position.set(Math.cos(a) * Math.cos(up) * 11000, Math.sin(up) * 11000, Math.sin(a) * Math.cos(up) * 11000);
+      this.sky.add(m);
+    }
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(420, 12, 8), flat('#f1ecd2'));
+    moon.position.set(-5200, 4200, -7600);
+    this.sky.add(moon);
+    this.sky.visible = false;
+    s.add(this.sky);
+
     this.boatShadow = new THREE.Mesh(down(new THREE.CircleGeometry(1, 12)).scale(22, 1, 10), flat('#2a4d60'));
     this.boatShadow.visible = false;
     s.add(this.boatShadow);
@@ -240,6 +278,32 @@ export class LakeWorld {
     this.fly = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), flat(C.fly));
     this.fly.visible = false;
     s.add(this.fly);
+  }
+
+  /**
+   * The time of day. `night` is 0 (full day) to 1 (full night), `glow` 0 to 1 is the warm
+   * light of dusk and dawn. `tint` pulls the water toward a color (the rounds of a fight).
+   * `boat` is where the lantern is; `cam` is where the camera is (the sky goes with it).
+   */
+  setTime(night: number, glow: number, tint: THREE.Color | null, tintAmount: number, boat: P, cam: THREE.Vector3): void {
+    const pick = (key: keyof typeof DAY, out: THREE.Color): THREE.Color => out.set(DAY[key]).lerp(this.tmp.set(GLOW[key]), glow).lerp(this.tmp.set(NIGHT[key]), night);
+    pick('sky', this.scene.background as THREE.Color);
+    pick('water', this.mats.water.color);
+    if (tint && tintAmount > 0) this.mats.water.color.lerp(this.tmp.copy(tint).multiplyScalar(1 - 0.6 * night), tintAmount);
+    pick('sand', this.mats.sand.color);
+    pick('land', this.mats.land.color);
+    pick('glint', this.mats.glint.color);
+    pick('pad', this.mats.pad.color);
+    pick('flower', this.mats.flower.color);
+    this.ambient.intensity = 1.7 - 1.25 * night;
+    this.sun.intensity = 1.5 - 1.15 * night;
+    this.sun.color.set('#ffffff').lerp(this.tmp.set('#ffb27a'), glow).lerp(this.tmp.set('#8fa6d8'), night);
+    // The lantern's light: the water near the boat as it would be in the day, fading in with the dark.
+    this.lampPool.visible = night > 0.02;
+    this.lampPool.position.set(boat.x, 0.12, boat.y);
+    this.mats.pool.color.copy(this.mats.water.color).lerp(this.tmp.set(LAMP), night * 0.6);
+    this.sky.visible = night > 0.35;
+    this.sky.position.copy(cam);
   }
 
   /** `k` is 0..1+: how hard the water is surging this instant. `around` is where the boat is. */
@@ -330,7 +394,7 @@ export class LakeWorld {
       }
       g.m.scale.setScalar(g.r0 + (g.r1 - g.r0) * (1 - (1 - k) * (1 - k)));
       // No see-through colors in this build: a ring dies away by blending into the water.
-      (g.m.material as THREE.MeshBasicMaterial).color.set(C.spray).lerp(WATER, k * k);
+      (g.m.material as THREE.MeshBasicMaterial).color.set(C.spray).lerp(this.mats.water.color, k * k);
     }
   }
 

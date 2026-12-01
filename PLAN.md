@@ -233,8 +233,30 @@ and a lure does not change what bites; each one helps in the fight a different w
 **GATE 1 again. Stop.** Cameron plays. The questions: does each lure feel like it helps,
 and does slow-mo feel good?
 
-### Next, after Cameron's notes (do not start before the gate)
-- Day and night (design to agree first: how long a day is, what changes at night).
+Cameron: "ok day and night". The design was left open, so this pass picked one (below);
+the choices are listed in QUESTIONS.md for him to change.
+
+### Ninth pass: day and night
+
+- [x] 9.1 A clock. A whole day and night is 112 bars of the music (about four minutes),
+      carrying on where you left it. Dawn, day, dusk and night each have their own sky,
+      water, land and light; at night there are stars and a moon. A clock top right.
+      T skips to the next part of the day.
+      Done when: unit tests cover the phase, the fades and T; the day moves on while
+      playing and T goes day to dusk to night (browser test).
+- [x] 9.2 Night fishing. The boat carries a lantern. At night fish shadows fade into the
+      water beyond its light, so you fish near the boat or follow the lights and bubbles.
+      Fish change shift at dusk and dawn wherever the night has different fish.
+- [x] 9.3 Night fish. Lanternjaw only comes out at night (at its spot in the far north,
+      and out in the far scatter). A new small fish, the Bullhead, only at night, near the
+      dock, teaches letting go (its little fight always has a jump). The log marks night
+      fish "(after dark)".
+      Done when: unit tests show night-only fish never turn up by day and each has a
+      night home; no Lanternjaw by day and Lanternjaw and bullheads after dark (browser
+      test); the bot lands a bullhead whose fight has a jump (browser test).
+
+**GATE 1 again. Stop.** Cameron plays. The questions: does night change how you fish,
+and is four minutes a good length for a day?
 
 ## Step 2 (outline only, do not start): the look
 ## Step 3 (outline only): more lake, more monsters, real music

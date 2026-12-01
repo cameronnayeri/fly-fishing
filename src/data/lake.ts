@@ -127,18 +127,26 @@ export interface Spot {
   home: P;
   pool: Record<string, number>;
   walled?: boolean; // in the lagoon: it only goes for a fly cast from inside the wall
+  night?: Record<string, number>; // what turns up here at night, if that is different ({} = nothing)
+}
+
+/** What can turn up at a spot right now. An empty pool means nothing lives there at this time of day. */
+export function poolFor(s: Spot, night: boolean): Record<string, number> {
+  return night && s.night ? s.night : s.pool;
 }
 
 const common = { bluegill: 3, perch: 3, pumpkinseed: 2 };
+// After dark the bullheads come out and the sunfish go to bed.
+const commonNight = { bullhead: 3, perch: 2, bluegill: 1 };
 const near = (dx: number, dy: number): P => ({ x: START.pos.x + dx, y: START.pos.y + dy });
 
 export const SPOTS: Spot[] = [
   // around the dock: ordinary fish, and one bass to learn the fight on
-  { home: near(-110, -110), pool: common },
-  { home: near(130, -140), pool: common },
+  { home: near(-110, -110), pool: common, night: commonNight },
+  { home: near(130, -140), pool: common, night: commonNight },
   { home: near(20, -230), pool: { bass: 1 } },
-  { home: near(-260, -190), pool: common },
-  { home: near(300, -230), pool: common },
+  { home: near(-260, -190), pool: common, night: commonNight },
+  { home: near(300, -230), pool: common, night: commonNight },
   // a little farther out
   { home: near(60, -430), pool: { ...common, bass: 3 } },
   { home: near(-160, -490), pool: { ...common, bass: 2 } },
@@ -152,7 +160,7 @@ export const SPOTS: Spot[] = [
   { home: { x: 780, y: -780 }, pool: { snaggletusk: 1 } },
   // the deep end, far north: sturgeon and Lanternjaw
   { home: { x: -156, y: -1222 }, pool: { sturgeon: 1 } },
-  { home: { x: 104, y: -1690 }, pool: { lanternjaw: 1 } },
+  { home: { x: 104, y: -1690 }, pool: {}, night: { lanternjaw: 1 } }, // only after dark
   // the lagoon: the Kickflipper, and only for those who jump in
   { home: { x: LAGOON.x - 40, y: LAGOON.y }, pool: { kickflipper: 1 }, walled: true },
 ];
@@ -173,7 +181,7 @@ export const SPOTS: Spot[] = [
     ROCKS.push(k);
     made++;
   }
-  const monsters = ['bogwump', 'snaggletusk', 'lanternjaw'];
+  const monsters = ['bogwump', 'snaggletusk'];
   for (let tries = 0, made = 0; made < 60 && tries < 6000; tries++) {
     const a = r() * Math.PI * 2;
     const d = Math.sqrt(r()) * (LAKE_R - 220);
@@ -183,8 +191,10 @@ export const SPOTS: Spot[] = [
     const far = Math.hypot(home.x - START.pos.x, home.y - START.pos.y);
     if (far < 420) continue;
     const pool: Record<string, number> =
-      far < 1100 ? { ...common, bass: 2 } : far < 2300 ? { bluegill: 2, perch: 2, bass: 3, pike: 2, sturgeon: 1 } : { bass: 2, pike: 3, sturgeon: 2, [monsters[made % 3]]: 2 };
-    SPOTS.push({ home, pool });
+      far < 1100 ? { ...common, bass: 2 } : far < 2300 ? { bluegill: 2, perch: 2, bass: 3, pike: 2, sturgeon: 1 } : { bass: 2, pike: 3, sturgeon: 2, [monsters[made % 2]]: 2 };
+    // Far out, at night, Lanternjaw is about too.
+    const night = far < 1100 ? { ...commonNight, bass: 2 } : far >= 2300 ? { ...pool, lanternjaw: 2 } : undefined;
+    SPOTS.push(night ? { home, pool, night } : { home, pool });
     made++;
   }
 }

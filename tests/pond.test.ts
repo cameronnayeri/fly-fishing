@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/tuning';
 import { beatTime } from '../src/core/clock';
 import { dist, insideWith } from '../src/core/geom';
-import { BOAT_CLEAR, FIELD, inLagoon, inLake, LAGOON, LAKE_R, LOG_HEIGHT, MINI_FIELD, NET, pushOut, RAMPS, rockHeight, ROCKS, SPOTS, START } from '../src/data/lake';
+import { BOAT_CLEAR, FIELD, inLagoon, inLake, LAGOON, LAKE_R, LOG_HEIGHT, MINI_FIELD, NET, poolFor, pushOut, RAMPS, rockHeight, ROCKS, SPOTS, START } from '../src/data/lake';
 import { airBeats, Jump, rampUnder, type Trick } from '../src/lake/jump';
 import { Fight } from '../src/fight/fight';
 import { LURES, lureByKey } from '../src/data/lures';
 import { retime } from '../src/core/music';
 import { PHRASES } from '../src/data/fish';
-import { POND, POND_ORDER } from '../src/data/pond';
+import { miniCfg, POND, POND_ORDER } from '../src/data/pond';
+import { clockText, dayPhase, glow, isNight, nextPart, nightness, partOf } from '../src/lake/daylight';
 import { generatePattern, noteEnd, noteEndBeat, noteStart, type Note } from '../src/fight/patterns';
 import { boostKick, driveBoat, flyBoat, makeBoat, shove, topSpeed, towBoat, tug, tugDir } from '../src/lake/boat';
 import { SlingBoost, TripleBoost } from '../src/lake/boost';
@@ -40,7 +41,7 @@ describe('the lake', () => {
       for (const key of Object.keys(s.pool)) expect(POND[key]).toBeDefined();
     });
     // Every creature lives somewhere.
-    for (const key of POND_ORDER) expect(SPOTS.some((s) => key in s.pool)).toBe(true);
+    for (const key of POND_ORDER) expect(SPOTS.some((s) => key in s.pool || (s.night !== undefined && key in s.night))).toBe(true);
   });
 
   it('fight shapes only use phrases that exist', () => {
@@ -427,6 +428,66 @@ describe('fish in the lake', () => {
   });
 });
 
+describe('day and night', () => {
+  const D = TUNING.day;
+
+  it('the day goes round with the music, and comes back to where it started', () => {
+    expect(dayPhase(0.3, 0)).toBeCloseTo(0.3, 9);
+    expect(dayPhase(0.3, D.bars * 4)).toBeCloseTo(0.3, 9);
+    expect(dayPhase(0.3, D.bars * 2)).toBeCloseTo(0.8, 9);
+    expect(dayPhase(0.9, D.bars * 0.4)).toBeCloseTo(0, 9);
+    // About four minutes at the game's tempo.
+    expect((D.bars * 4 * 60) / 110).toBeGreaterThan(200);
+    expect((D.bars * 4 * 60) / 110).toBeLessThan(300);
+  });
+
+  it('noon is day, midnight is night, and dusk and dawn fade between them', () => {
+    expect(nightness(0.5)).toBe(0);
+    expect(nightness(0)).toBe(1);
+    expect(partOf(0.5)).toBe('day');
+    expect(partOf(0.95)).toBe('night');
+    let last = 0;
+    for (let p = D.nightFrom - D.fade; p <= D.nightFrom; p += 0.005) {
+      expect(nightness(p)).toBeGreaterThanOrEqual(last - 1e-9);
+      last = nightness(p);
+    }
+    expect(partOf(D.nightFrom - D.fade / 2)).toBe('dusk');
+    expect(partOf(D.nightTo + D.fade / 2)).toBe('dawn');
+    expect(glow(D.nightFrom - D.fade / 2)).toBeGreaterThan(0.5);
+    expect(glow(0.5)).toBe(0);
+    // Night is about a third of the day.
+    let dark = 0;
+    for (let p = 0; p < 1; p += 0.001) if (isNight(p)) dark++;
+    expect(dark / 1000).toBeGreaterThan(0.3);
+    expect(dark / 1000).toBeLessThan(0.5);
+  });
+
+  it('T goes from each part of the day to the next', () => {
+    let p = 0.5;
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      p = (nextPart(p) + 0.002) % 1;
+      seen.push(partOf(p));
+    }
+    expect(seen).toEqual(['dusk', 'night', 'dawn', 'day']);
+    expect(clockText(0.5)).toBe('12:00');
+    expect(clockText(0.3)).toBe('7:12');
+  });
+
+  it('night fish only turn up at night, and each one has somewhere to be', () => {
+    const nightOnly = POND_ORDER.filter((k) => POND[k].nightOnly);
+    expect(nightOnly).toEqual(expect.arrayContaining(['bullhead', 'lanternjaw']));
+    for (const key of nightOnly) {
+      expect(SPOTS.some((s) => key in poolFor(s, true))).toBe(true);
+      for (const s of SPOTS) expect(key in poolFor(s, false)).toBe(false);
+    }
+    // And the day fish near the dock make way for bullheads after dark.
+    const dock = SPOTS.slice(0, 5).filter((s) => 'bluegill' in s.pool);
+    expect(dock.length).toBeGreaterThan(2);
+    for (const s of dock) expect('bullhead' in poolFor(s, true)).toBe(true);
+  });
+});
+
 describe('lures', () => {
   const timing = { bpm: 110, beat0: 1 };
 
@@ -681,7 +742,7 @@ describe('small fish', () => {
       taught.add(sp.teaches!);
       for (const name of Object.keys(sp.mini!)) expect(PHRASES[name]).toBeDefined();
     }
-    expect(taught).toEqual(new Set(['taps', 'triplets', 'holds']));
+    expect(taught).toEqual(new Set(['taps', 'triplets', 'holds', 'let go']));
   });
 
   it('MINI: each fish is a short real fight built from its one move, on the water in front of the boat', () => {
@@ -695,13 +756,14 @@ describe('small fish', () => {
         const pickup = seed % 4;
         const notes = generatePattern({
           species: key, size: 'small', bpm: 110, seed, start: { x: 120 + (seed * 37) % 240, y: 110 + (seed % 5) * 10 }, water: MINI_FIELD, net, pickup,
-          cfg: { beats: TUNING.quick.miniBeats + (big ? 4 : 0), jumps: big ? 1 : 0, phrases: sp.mini! },
+          cfg: miniCfg(sp, big),
           avoid: { x: net.x, y: net.y, r: 22 }, maxSpeed: TUNING.quick.miniSpeed, swing: { axis: net.x, min: 60, maxY }, noOpen: true,
         });
         const last = notes[notes.length - 1];
         expect(last.kind === 'tap' && last.net).toBe(true);
-        expect(noteEndBeat(last)).toBe(pickup + TUNING.quick.miniBeats + (big ? 4 : 0));
-        expect(notes.filter((n) => n.kind === 'jump').length).toBe(big ? 1 : 0);
+        const long = big || !!sp.alwaysJumps;
+        expect(noteEndBeat(last)).toBe(pickup + TUNING.quick.miniBeats + (long ? 4 : 0));
+        expect(notes.filter((n) => n.kind === 'jump').length).toBe(long ? 1 : 0);
         for (const n of notes) {
           if (n === last) continue;
           for (const pt of n.kind === 'run' ? n.path : [{ x: n.x, y: n.y }]) {

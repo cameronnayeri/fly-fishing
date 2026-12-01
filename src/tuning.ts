@@ -208,6 +208,15 @@ export const TUNING = {
     slowmo: 0.75, // JIG: fights play at this fraction of the tempo (0.75 of 110 is about 82)
   },
 
+  day: {
+    bars: 112, // bars of music in a whole day and night (112 bars at 110 bpm is about four minutes)
+    start: 0.3, // where in the day you start the first time (0 midnight, 0.25 dawn, 0.5 noon, 0.75 dusk)
+    nightFrom: 0.8, // night falls here (dusk is just before it)
+    nightTo: 0.2, // and lifts here (dawn is just after it)
+    fade: 0.05, // how long dusk and dawn take, as a part of the day
+    lampRadius: 130, // how far the boat's lantern lights the water at night
+  },
+
   quick: {
     miniBeats: 8, // how long an ordinary fish's little fight is (a big one gets a bar more, with a jump)
     miniSpeed: 300, // how far apart its notes may be (px per second). Gentler than the big fights

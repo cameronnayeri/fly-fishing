@@ -21,9 +21,10 @@ import { music } from '../core/music';
 import { save } from '../core/save';
 import { scenes, type Params, type Scene } from '../core/scenes';
 import { H, W } from '../core/screen';
-import { BOAT_CLEAR, FIELD, inLagoon, inLake, MINI_FIELD, NET, RAMPS, ROCKS, SPOTS, START } from '../data/lake';
+import { BOAT_CLEAR, FIELD, inLagoon, inLake, MINI_FIELD, NET, poolFor, RAMPS, ROCKS, SPOTS, START } from '../data/lake';
+import { clockText, dayPhase, glow, isNight, nextPart, nightness, partOf } from './daylight';
 import { noteStart } from '../fight/patterns';
-import { POND, POND_ORDER, TRICKS, type PondSpecies } from '../data/pond';
+import { miniCfg, POND, POND_ORDER, TRICKS, type PondSpecies } from '../data/pond';
 import { LURES, lureByKey, type Lure } from '../data/lures';
 import { Fight } from '../fight/fight';
 import { drawFight } from '../fight/fight-view';
@@ -56,6 +57,8 @@ const J = TUNING.juice.amount; // how exaggerated everything is
 /** Screen shake, scaled by the exaggeration dial. */
 const shake = (amp: number, dur?: number): void => fx.shake(Math.round(amp * J), dur);
 const ROUND_WATER = ['#3f6f8a', '#3b5c8c', '#4b4585'].map((c) => new THREE.Color(c));
+const SHADOW_DAY = new THREE.Color('#27495c');
+const SHADOW_NIGHT = new THREE.Color('#0a1220');
 const GRADE = 50; // the fly is always the same for now (tying is shelved)
 
 const unit = (a: P, b: P): P => {
@@ -89,6 +92,7 @@ export class LakeScene implements Scene {
     'Ramps: hit one fast to jump. More speed, more beats in the air',
     'In the air: W S A D on a beat for a trick. Land clean for speed',
     '1 2 3 4  pick a lure (each helps in the fight)',
+    'T  skip to the next part of the day',
     'SHIFT  boost, two kinds (B switches):',
     '  TRIPLE: tap, tap, BOOST on three beats, rest one, repeat',
     '  SLING: hold to wind up, let go on a beat to launch',
@@ -129,6 +133,12 @@ export class LakeScene implements Scene {
   private boostMode: BoostMode = B.boostMode;
   private windTick = -1;
   private lure: Lure = LURES[0];
+  // the time of day
+  private dayStart: number = TUNING.day.start;
+  private phase: number = TUNING.day.start;
+  private night = false;
+  private tintAmt = 0;
+  private empty = new Set<number>(); // spots that may fill even with the boat close by (nothing was there, or the shift changed)
   // jumps
   private jump: Jump | null = null;
   private airY = 0; // how high the boat is off the water in a jump
@@ -277,7 +287,21 @@ export class LakeScene implements Scene {
     this.hopY = 0;
     this.hopV = 0;
     this.clearCatch();
-    this.fishes = SPOTS.map((s, i) => this.spawn(i, t, s.pool));
+    // The day carries on from where you left it (or from tuning the first time).
+    this.dayStart = TUNING.day.start;
+    try {
+      const saved = Number(window.localStorage.getItem('pond.time'));
+      if (window.localStorage.getItem('pond.time') !== null && Number.isFinite(saved)) this.dayStart = saved;
+    } catch {
+      // no storage: start from tuning
+    }
+    const named: Record<string, number> = { dawn: TUNING.day.nightTo + 0.01, day: 0.4, noon: 0.5, dusk: TUNING.day.nightFrom - TUNING.day.fade * 0.5, night: 0.95, midnight: 0 };
+    if (params.time !== undefined) this.dayStart = named[params.time] ?? (Number(params.time) || 0);
+    this.phase = this.dayStart;
+    this.night = isNight(this.phase);
+    this.tintAmt = 0;
+    this.empty.clear();
+    this.fishes = SPOTS.map((s, i) => this.spawn(i, t, poolFor(s, this.night)));
     this.fightOnly = params.fightOnly ?? null;
     // The fight test starts out in open water, well away from the shore.
     if (this.fightOnly) this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
@@ -323,14 +347,54 @@ export class LakeScene implements Scene {
   }
 
   exit(): void {
+    try {
+      window.localStorage.setItem('pond.time', String(this.phase));
+    } catch {
+      // no storage: the day starts over next time
+    }
     music.stop();
     input.botDriving = false;
     this.botMode = 'none';
   }
 
   private spawn(i: number, t: number, pool: Record<string, number>): PondFish {
+    if (Object.keys(pool).length === 0) {
+      // Nothing lives here at this time of day. Look again in a few seconds.
+      const none = makePondFish(i, SPOTS[i].home, 'bluegill', 'small', t, 0);
+      none.state = 'gone';
+      none.respawnAt = t + 3;
+      this.empty.add(i);
+      return none;
+    }
+    this.empty.delete(i);
     const key = pickWeighted(this.rand, pool);
     return makePondFish(i, SPOTS[i].home, key, POND[key].tier, t, this.rand() * Math.PI * 2);
+  }
+
+  /** The time of day: moves on with the music, T skips ahead, and the fish change shift. */
+  private updateClock(t: number, presses: Press[]): void {
+    if (this.mode === 'drive' && presses.some((p) => p.key === 'KeyT')) {
+      const to = nextPart(this.phase) + 0.002;
+      this.dayStart += to - this.phase;
+      sfx.click();
+    }
+    this.phase = dayPhase(this.dayStart, this.beatNow);
+    const night = isNight(this.phase);
+    if (night !== this.night) {
+      this.night = night;
+      this.big(night ? 'NIGHTFALL' : 'SUNRISE', t);
+      this.say(night ? 'Night. Keep to your lantern: fish are hard to see past its light. Some only come out now.' : 'Morning. The night fish have gone down.', t, 4);
+      // Shift change: wherever the night has different fish from the day, the ones there
+      // now swim off (unless they are on the line) and the other shift turns up.
+      this.fishes.forEach((f, i) => {
+        if (!SPOTS[i]?.night) return;
+        if (f.state === 'hooked' || f.state === 'strike' || f.state === 'follow') return;
+        if (f.state !== 'gone') this.world.splash(f.pos, 0.8);
+        f.state = 'gone';
+        f.respawnAt = t + 1.5 + this.rand() * 2;
+        this.empty.add(i); // it may turn up even with the boat close by
+      });
+    }
   }
 
   private say(s: string, t: number, secs = 2.8): void {
@@ -403,6 +467,7 @@ export class LakeScene implements Scene {
       }
     }
 
+    this.updateClock(t, presses);
     this.updateAim();
     this.updateFishes(t, dt);
 
@@ -1049,7 +1114,7 @@ export class LakeScene implements Scene {
       net,
       pickup: (4 - (((first % 4) + 4) % 4)) % 4,
       // A big one gets a bar more, and jumps at the end of it.
-      cfg: { beats: TUNING.quick.miniBeats + (big ? 4 : 0), jumps: big ? 1 : 0, phrases: sp.mini ?? { q4: 1 } },
+      cfg: miniCfg(sp, big),
       avoid: { x: net.x, y: net.y, r: 22 },
       maxSpeed: TUNING.quick.miniSpeed * this.lure.swing,
       swing: { axis: net.x, min: 60 * this.lure.swing, maxY },
@@ -1594,7 +1659,7 @@ export class LakeScene implements Scene {
     this.fishes.forEach((f, i) => {
       if (f.state === 'gone') {
         // Not while you are sitting on top of the spot.
-        if (t >= f.respawnAt && dist(this.boat.pos, f.home) > 120) this.fishes[i] = this.spawn(i, t, SPOTS[i].pool);
+        if (t >= f.respawnAt && (dist(this.boat.pos, f.home) > 120 || this.empty.has(i))) this.fishes[i] = this.spawn(i, t, poolFor(SPOTS[i], this.night));
         return;
       }
       // The boat itself scares fish it runs over.
@@ -1700,6 +1765,11 @@ export class LakeScene implements Scene {
       }
       const sh = this.shadows[i]!;
       sh.visible = f.state !== 'gone' && f.state !== 'hooked';
+      // At night a shadow is only plain to see in the lantern's light; beyond it, it fades into the water.
+      const n = nightness(this.phase);
+      const out = clamp((dist(f.pos, this.boat.pos) - TUNING.day.lampRadius * 0.75) / (TUNING.day.lampRadius * 0.5), 0, 1);
+      const mat = (sh.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      mat.color.set(SHADOW_DAY).lerp(SHADOW_NIGHT, n).lerp((w.water.material as THREE.MeshBasicMaterial).color, n * out * 0.88);
       sh.position.set(f.pos.x, 0.3, f.pos.y);
       sh.rotation.y = -f.heading;
       const busy = f.state === 'follow' || f.state === 'flee' || f.state === 'strike';
@@ -1793,9 +1863,10 @@ export class LakeScene implements Scene {
         this.tossed = null;
       }
     }
-    // The water darkens through the rounds of a fight and clears afterwards.
-    const tint = this.mode === 'fight' ? ROUND_WATER[this.act] : ROUND_WATER[0];
-    (w.water.material as THREE.MeshBasicMaterial).color.lerp(tint, Math.min(1, 2.5 * dt));
+    // The light of the time of day, and the water turning through the rounds of a fight.
+    const tintTo = this.mode === 'fight' && this.act > 0 ? 0.7 : 0;
+    this.tintAmt += clamp(tintTo - this.tintAmt, -2.5 * dt, 2.5 * dt);
+    w.setTime(nightness(this.phase), glow(this.phase), ROUND_WATER[Math.max(1, this.act)], this.tintAmt, this.boat.pos, w.camera.position);
     w.updateSplashes(dt);
   }
 
@@ -2023,6 +2094,13 @@ export class LakeScene implements Scene {
       rect(c, 6, 18, 5, 5, this.lure.color);
       text(c, `${this.lure.name.toUpperCase()}  ${this.lure.help}`, 14, 17, COLORS.text);
       text(c, '1 2 3 4: lures', 14, 26, COLORS.dim);
+      // The clock: sun or moon, the part of the day, and the time.
+      const part = partOf(this.phase);
+      const isUp = part === 'day' || part === 'dawn';
+      circle(c, W - 62, 10, 3, isUp ? COLORS.accent : COLORS.text);
+      if (!isUp) rect(c, W - 61, 7, 3, 5, '#1b1d22');
+      text(c, `${part.toUpperCase()}  ${clockText(this.phase)}`, W - 54, 7, COLORS.text);
+      text(c, 'T: skip', W - 54, 16, COLORS.dim);
       if (this.mode === 'drive') {
         // The boost. PULSE shows the chain and a ring that closes on each beat; SLING shows the wind-up.
         const ph = this.beatNow - Math.floor(this.beatNow);
@@ -2218,6 +2296,9 @@ export class LakeScene implements Scene {
       fight: this.fight ? { state: this.fight.state, hold: this.fight.hold, accuracy: this.fight.accuracy(), notes: this.fight.notes.length, combo: this.fight.maxCombo } : null,
       card: this.card ? { landed: this.card.landed, species: this.card.sp.key, quick: this.card.quick, accuracy: this.card.accuracy } : null,
       caught: pond.catches.length,
+      phase: this.phase,
+      night: this.night,
+      part: partOf(this.phase),
       lure: this.lure.key,
       bpm: music.timing.bpm,
       fightBpm: this.fight?.timing.bpm ?? null,
