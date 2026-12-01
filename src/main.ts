@@ -17,6 +17,7 @@ import { FlyBoxScene } from './scenes/flybox';
 import { LogScene } from './scenes/log';
 import { LakeScene } from './lake/lake-scene';
 import { PondLogScene } from './scenes/pondlog';
+import { FishViewScene } from './scenes/fishview';
 import { IslandScene } from './island/island-scene';
 
 const screen = createScreen(document.getElementById('game')!);
@@ -40,6 +41,8 @@ scenes.add(lake);
 scenes.add(lake.alias('pondfight'));
 scenes.add(lake.aliasSmall('pondsmall'));
 scenes.add(new PondLogScene());
+const fishView = new FishViewScene();
+scenes.add(fishView);
 // The island, Crescent Mountain (?scene=island), with all the lake's fishing and its day
 // and night on it. ?scene=islanddrive is the island on its own: just the driving.
 const island = new IslandScene();
@@ -66,6 +69,7 @@ scenes.goto(params.scene ?? 'menu', params);
   lake,
   island,
   islandFish,
+  fishView,
   get scene() {
     return scenes.current?.name;
   },

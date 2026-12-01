@@ -149,3 +149,8 @@ being that, which is the big piece of work in this list.
 51. **Fish are placed by area, not by distance.** The lake puts the big ones far from the
     dock; the island puts each kind where it fits the area. The fishing spots are not
     shown on the map; say if you want them marked.
+52. **PixelLab.** It could not be used: there is no PixelLab connector, and the build
+    machine cannot reach its website. CLAUDE.md also rules out keeping an API key in any
+    file. The six skins in the fish viewer are pixel art painted in code instead, 64 x 32
+    each. If you make skins in PixelLab, export them at that size (or a multiple), facing
+    right, tail on the left, and attach them: each Skin has an `image` slot for a file.

@@ -377,6 +377,13 @@ the map. dont get approval from me until you complete the entire build out."
       Done when: the boat is in the picture while driving; the music follows the area
       (browser test).
 
+- [x] 11.7 Asked for (Cameron, 2026-12-01): a fish viewer to click through refined
+      models with 3 skins each, starting with the Bluegill and the Bogwump. PixelLab was
+      asked for but cannot be reached from the build machine (no connector, site blocked),
+      so the skins are pixel art painted in code, swappable for images later.
+      Done when: ?scene=fishview shows both fish in every skin, by key and by click
+      (browser test).
+
 **GATE 1 again. Stop.** Cameron drives Crescent Mountain. The questions: does it feel
 vertical enough, do the areas feel distinct, and which places want more in them?
 
