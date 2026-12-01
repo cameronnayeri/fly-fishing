@@ -109,4 +109,16 @@ being that, which is the big piece of work in this list.
     night feel different without looking at the sky. Not done.
 35. **The lantern could be a thing you aim** (a spotlight you swing with the mouse)
     instead of a pool round the boat. More to do at night, more to explain.
-
+36. **The island and the lake are separate for now.** "Go fishing" is still the test lake
+    with all the fish; "The island" is the painted world with no fish. Moving the fish,
+    spots and ramps onto the island is its own pass when you want it.
+37. **Waterfalls are free to climb on the island,** so you can explore all of it. The
+    Great Falls being "the only way up" needs a real waterfall climb (a rhythm challenge?)
+    and that is not designed yet.
+38. **How tall is one height step?** It is 60 game units (`TUNING.island.heightStep`), so
+    the mountain tops are 3600 up and the Spire about 1100. The world-size dial scales
+    heights with everything else.
+39. **The start mark moved** a few squares, from in front of the start pier to beside it,
+    so the boat does not start facing a wall of boards. The painter still shows the old spot.
+40. **SHIFT on the island is a plain speed-up,** not the triple boost. Bringing the
+    rhythm boost (and ramps, jumps) over is part of moving the lake's game onto the island.

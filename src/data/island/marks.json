@@ -1,0 +1,266 @@
+{
+ "width": 512,
+ "height": 512,
+ "unitsPerSquare": 200,
+ "legend": {
+  "o": "Sea",
+  "~": "Lake / river",
+  "-": "Shallows",
+  "*": "Ice",
+  "p": "Lily pads",
+  ".": "Sand",
+  ",": "Grass",
+  "T": "Forest",
+  "^": "Rock / cliff",
+  "=": "Log wall",
+  "W": "Waterfall",
+  "C": "Cave",
+  "#": "Dock / boards"
+ },
+ "pins": [
+  {
+   "type": "start",
+   "x": 264,
+   "y": 449,
+   "text": "Start: beside the pier, Dockside Harbor"
+  },
+  {
+   "type": "pond",
+   "x": 318,
+   "y": 476,
+   "text": "Test pond size"
+  },
+  {
+   "type": "note",
+   "x": 300,
+   "y": 395,
+   "text": "1 DOCKSIDE HARBOR: town, shop, tutorial fish"
+  },
+  {
+   "type": "note",
+   "x": 92,
+   "y": 345,
+   "text": "1 LILY MARSH: sea-level maze, boardwalks"
+  },
+  {
+   "type": "note",
+   "x": 78,
+   "y": 205,
+   "text": "3 JUNGLE RIVER (side trip): twisty, fast, waterfalls"
+  },
+  {
+   "type": "note",
+   "x": 150,
+   "y": 168,
+   "text": "3 GROTTO: river runs through a cave"
+  },
+  {
+   "type": "note",
+   "x": 200,
+   "y": 318,
+   "text": "2 MIDDLE LAKE: big, islands, first waterfall"
+  },
+  {
+   "type": "note",
+   "x": 300,
+   "y": 165,
+   "text": "4 PINE HIGHLANDS: lakes stacked up the hill"
+  },
+  {
+   "type": "note",
+   "x": 345,
+   "y": 262,
+   "text": "THE SPIRE: tallest in the lowlands, Sky Lake on top"
+  },
+  {
+   "type": "note",
+   "x": 168,
+   "y": 268,
+   "text": "SKY GARDEN: mesa with a lake on top"
+  },
+  {
+   "type": "note",
+   "x": 300,
+   "y": 82,
+   "text": "CROWN PEAK (60): top of the world"
+  },
+  {
+   "type": "note",
+   "x": 222,
+   "y": 128,
+   "text": "5 THE GREAT FALLS: the only way up"
+  },
+  {
+   "type": "note",
+   "x": 252,
+   "y": 108,
+   "text": "GATE LAKE"
+  },
+  {
+   "type": "note",
+   "x": 160,
+   "y": 78,
+   "text": "THE FANG"
+  },
+  {
+   "type": "note",
+   "x": 372,
+   "y": 82,
+   "text": "TWIN HORNS"
+  },
+  {
+   "type": "note",
+   "x": 182,
+   "y": 100,
+   "text": "ICE CAVE"
+  },
+  {
+   "type": "note",
+   "x": 300,
+   "y": 30,
+   "text": "CROWN BASIN: highest lake"
+  },
+  {
+   "type": "note",
+   "x": 480,
+   "y": 192,
+   "text": "THE NEEDLE"
+  },
+  {
+   "type": "note",
+   "x": 120,
+   "y": 50,
+   "text": "6 THE HIGH COUNTRY: gentle slopes up to 60, lakes in steps, ice up top"
+  },
+  {
+   "type": "note",
+   "x": 360,
+   "y": 315,
+   "text": "3 CANYON RIVER (side trip): narrow, tall walls"
+  },
+  {
+   "type": "note",
+   "x": 440,
+   "y": 255,
+   "text": "SEA STACKS: rock pillars, jumps, tricks"
+  },
+  {
+   "type": "note",
+   "x": 372,
+   "y": 140,
+   "text": "TRICK LAGOON: only way in is a jump"
+  },
+  {
+   "type": "note",
+   "x": 390,
+   "y": 480,
+   "text": "OPEN SEA: Monster Deep out here"
+  },
+  {
+   "type": "note",
+   "x": 60,
+   "y": 30,
+   "text": "OUTER ISLES: hidden fish, docks"
+  },
+  {
+   "type": "note",
+   "x": 70,
+   "y": 112,
+   "text": "NORTH FJORD: sea arm between cliffs"
+  },
+  {
+   "type": "note",
+   "x": 372,
+   "y": 92,
+   "text": "EAST FJORD"
+  },
+  {
+   "type": "note",
+   "x": 400,
+   "y": 278,
+   "text": "SOUTH FJORD"
+  },
+  {
+   "type": "note",
+   "x": 30,
+   "y": 240,
+   "text": "DELTA: braided channels"
+  },
+  {
+   "type": "note",
+   "x": 70,
+   "y": 470,
+   "text": "ARCHIPELAGO"
+  },
+  {
+   "type": "fish",
+   "x": 150,
+   "y": 372,
+   "text": "Bogwump"
+  },
+  {
+   "type": "fish",
+   "x": 395,
+   "y": 352,
+   "text": "Snaggletusk"
+  },
+  {
+   "type": "fish",
+   "x": 405,
+   "y": 168,
+   "text": "Kickflipper"
+  },
+  {
+   "type": "fish",
+   "x": 152,
+   "y": 184,
+   "text": "Lanternjaw (night)"
+  },
+  {
+   "type": "fish",
+   "x": 440,
+   "y": 455,
+   "text": "Sea monster?"
+  },
+  {
+   "type": "ramp",
+   "x": 438,
+   "y": 168,
+   "dx": -1,
+   "dy": 0,
+   "text": "jump into the lagoon"
+  },
+  {
+   "type": "ramp",
+   "x": 445,
+   "y": 210,
+   "dx": -0.6,
+   "dy": -0.8,
+   "text": ""
+  },
+  {
+   "type": "ramp",
+   "x": 452,
+   "y": 280,
+   "dx": 0,
+   "dy": -1,
+   "text": ""
+  },
+  {
+   "type": "ramp",
+   "x": 132,
+   "y": 402,
+   "dx": -1,
+   "dy": 0.2,
+   "text": ""
+  },
+  {
+   "type": "ramp",
+   "x": 222,
+   "y": 316,
+   "dx": 0.7,
+   "dy": -0.7,
+   "text": ""
+  }
+ ]
+}

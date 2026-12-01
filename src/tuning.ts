@@ -225,6 +225,23 @@ export const TUNING = {
     toast: 2.6, // seconds the little catch banner stays up
   },
 
+  island: {
+    square: 200, // game units per square of the painted map (the test pond is 26 squares across)
+    heightStep: 60, // game units per height step on the map (so the top of the mountains, 60, is 3600 up)
+    turbo: 2.4, // how much faster holding SHIFT drives (a plain speed-up for getting around, not the rhythm boost)
+    climb: 520, // how fast the boat rides up a waterfall (units per second)
+    gravity: 900, // how fast it drops down one
+    fogNear: 6000, // fog starts this far away
+    fogFar: 70000, // and hides everything past here (the far mountains stay just visible)
+    camBack: 190, // camera distance behind the boat
+    camUp: 120, // and above it
+    camAhead: 260, // how far ahead of the boat it looks
+    trees: 3, // one tree shape for every this many forest squares (fewer = quicker to draw)
+    mapSize: 96, // px: the little map in the corner
+    worldScale: 1, // how big the world is next to the boat (0.5 = half size: everything twice as close, the boat feels twice as big and fast)
+    worldScales: [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2], // the steps - and = go through in the game
+  },
+
   tying: {
     ringMin: 0.5, // closer to the hook than this and the thread is slack (loose wraps)
     ringMax: 0.9, // outer edge of the good tension band

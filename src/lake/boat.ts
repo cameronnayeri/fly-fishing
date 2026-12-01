@@ -19,6 +19,9 @@ export interface Boat {
 const B = TUNING.boat;
 const T = TUNING.tow;
 
+/** What keeps the boat on the water: moves a point of the given radius out of anything solid. */
+export type Collide = (p: P, radius: number) => { pos: P; hit: boolean; n: P };
+
 export const makeBoat = (pos: P, heading: number): Boat => ({ pos: { ...pos }, heading, speed: 0, vel: { x: 0, y: 0 }, boosting: false });
 export const forward = (b: Boat): P => ({ x: Math.cos(b.heading), y: Math.sin(b.heading) });
 
@@ -42,9 +45,10 @@ export function shove(b: Boat, amount: number, cap: number = B.boostSpeed): void
  * One step under power. `throttle` and `steer` are -1..1. `surge` scales the engine for
  * this instant (it pulses with the beat). `extraDrag` settles the boat while fishing.
  * `gear` is the boost gear (0 = none, up to boat.boostLevels; see lake/boost.ts): it only
- * does anything going forward. Returns true if it bumped into something.
+ * does anything going forward. `collide` is the lake's shore and rocks unless another
+ * world passes its own. Returns true if it bumped into something.
  */
-export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, gear = 0, coast: number = B.coast): boolean {
+export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, gear = 0, coast: number = B.coast, collide: Collide = pushOut): boolean {
   const g = throttle > 0 ? Math.max(0, Math.min(1, gear / B.boostLevels)) : 0;
   b.boosting = g > 0;
   const before = b.speed;
@@ -62,7 +66,7 @@ export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, 
   b.heading += steer * rate * dt * (b.speed < -1 ? -1 : 1) * (Math.abs(b.speed) < 2 && throttle === 0 ? 0.5 : 1);
   const f = forward(b);
   const next = { x: b.pos.x + f.x * b.speed * dt, y: b.pos.y + f.y * b.speed * dt };
-  const res = pushOut(next, B.radius);
+  const res = collide(next, B.radius);
   b.pos = res.pos;
   b.vel = { x: f.x * b.speed, y: f.y * b.speed };
   if (res.hit) {

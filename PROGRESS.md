@@ -1,6 +1,33 @@
 # Progress log
 
-## For Cameron (GATE 1 again: day and night is ready to play)
+## For Cameron (GATE 1 again: the island is ready to drive)
+
+**How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or open
+the file with `?scene=island` on the end).
+
+**What is new**
+- **Your map is a world.** The whole painted island, 512 by 512 squares, as solid-colour
+  land with snow up high, trees in the forests and fog in the distance. No fish yet.
+- **Drive anywhere there is water.** Sea, lakes, rivers, shallows, lily pads, ice and
+  caves. Land and docks are solid: you bump off them.
+- **Waterfalls work both ways for now.** Drive at one to ride up it, drive off one to
+  drop down. The Great Falls take you from Pine Lake up into the High Country.
+- **World size: - and =.** Makes the whole world smaller or bigger around the boat,
+  from x0.25 to x2. Smaller feels like a bigger, faster boat. It shows top right and is
+  remembered. You can also open at a size with `&scale=0.5`.
+- **SHIFT** is a plain "go faster" here (not the rhythm boost). **R** goes back to the
+  start. The corner map shows where you are; the place name is top left.
+- Open anywhere with `?scene=island&at=244,112` (a square on the map, x then y).
+
+**What to try (about 10 minutes)**
+1. Drive out of the harbor and up the river into Middle Lake. Try - and = until the
+   size feels right. Which size?
+2. Head north up the lake chain and climb the Great Falls into the High Country.
+3. Go round the coast by sea. Does it feel like a place? What is missing first?
+
+Sounds: only the motor putt from the lake. Nothing new to hear.
+
+## Before that (GATE 1 again: day and night)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls, **ESC** goes back to the menu,
@@ -217,6 +244,17 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 Nothing.
 
 ## Log
+
+- 2026-11-30, tenth pass: the island. Cameron drew the world in the Map Painter artifact
+  (Claude drafted it to his notes). The map is copied into src/data/island/ (rows of
+  terrain letters and heights, plus marks). New scene `island`: the map as a chunked
+  height-field mesh with per-square colours, instanced trees, fog; the boat uses the
+  lake's driveBoat with the island's own shoreline (driveBoat now takes a collide
+  function). Waterfalls are climbable for now. World-size dial (- / =) added mid-pass at
+  his request: the boat lives in "boat space" and the landscape group is scaled. Fixed a
+  negative first time step after slow loads. The pond lagoon jump browser check failed
+  twice in a row under load during one verify, then passed in isolation and in two full
+  reruns; it looks frame-rate sensitive under a busy machine, worth watching.
 
 - 2026-11-30 Cameron's new direction: a pure fishing and rhythm fusion, less real and
   more absurd. Third person on a boat you drive, fly casting kept, bird's eye osu fight

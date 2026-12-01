@@ -17,6 +17,7 @@ import { FlyBoxScene } from './scenes/flybox';
 import { LogScene } from './scenes/log';
 import { LakeScene } from './lake/lake-scene';
 import { PondLogScene } from './scenes/pondlog';
+import { IslandScene } from './island/island-scene';
 
 const screen = createScreen(document.getElementById('game')!);
 input.attach(screen);
@@ -39,6 +40,9 @@ scenes.add(lake);
 scenes.add(lake.alias('pondfight'));
 scenes.add(lake.aliasSmall('pondsmall'));
 scenes.add(new PondLogScene());
+// The painted island (?scene=island): drive around the big world. No fish there yet.
+const island = new IslandScene();
+scenes.add(island);
 
 let showControls = false;
 
@@ -56,6 +60,7 @@ scenes.goto(params.scene ?? 'menu', params);
   audioRunning,
   river,
   lake,
+  island,
   get scene() {
     return scenes.current?.name;
   },
@@ -73,7 +78,8 @@ function frame(t: number): void {
 }
 
 function step(t: number): void {
-  const dt = Math.min(0.05, (t - last) / 1000);
+  // Never negative: the first frame after a slow load can carry a time from before it finished.
+  const dt = Math.max(0, Math.min(0.05, (t - last) / 1000));
   last = t;
   music.pump();
 

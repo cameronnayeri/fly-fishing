@@ -258,5 +258,38 @@ the choices are listed in QUESTIONS.md for him to change.
 **GATE 1 again. Stop.** Cameron plays. The questions: does night change how you fish,
 and is four minutes a good length for a day?
 
+Cameron drew the world in the Map Painter (an artifact; Claude drafted it, he steered:
+more water, much taller middle, a High Country you climb a waterfall to reach, gradual
+slopes, a more linear route), then: "as easily as possible make this into a world I can
+boat around on, dont worry about fish". Then, while it was being built: "can you give me
+an in game toggle to change the scale of the world?"
+
+### Tenth pass: the island
+
+- [x] 10.1 The map as data. The painter's 512 by 512 squares (terrain letter and height
+      0-60 each) and its marks live in `src/data/island/`; `src/data/island.ts` reads
+      them and answers: is this water, how high is the surface here, push the boat out
+      of land, where is the start, what is this place called.
+      Done when: unit tests show the start is on water, lakes are flat at their level,
+      the Great Falls slope from 8 to 22, the edge of the map is solid, and a boat driven
+      flat out for a minute in six directions never leaves the water.
+- [x] 10.2 The world. `?scene=island` (and "The island" on the menu): the whole map as
+      one solid-colour landscape (snow up high), trees on forest squares, fog, the boat
+      and a camera behind it. The boat drives on any water, rides up and down waterfalls,
+      and bumps off land. A corner map, the name of the place you are in, and R for the
+      start. SHIFT is a plain speed-up (not the rhythm boost) for getting around.
+      Done when: driving from the start moves the boat and keeps it on the water, and
+      driving at the Great Falls rides up them from 8 to 22 (browser test).
+- [x] 10.3 World size dial. - and = make the world smaller and bigger around the boat
+      (x0.25 to x2), which is the same as a bigger, faster boat. It is remembered.
+      Done when: - twice makes it x0.5 with the boat still on the same spot of the map,
+      the same drive then covers more of the map, and = makes it bigger (browser test).
+- [x] 10.4 Fixed on the way: the first frame after a slow load could run time backwards
+      (a negative time step), which nudged things backwards on start.
+
+**GATE 1 again. Stop.** Cameron drives the island. The questions: what world size feels
+right, does it feel like a place, and what should come next there (fish, the waterfall
+climb as a challenge, the look)?
+
 ## Step 2 (outline only, do not start): the look
 ## Step 3 (outline only): more lake, more monsters, real music

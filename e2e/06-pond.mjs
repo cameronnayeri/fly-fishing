@@ -79,7 +79,7 @@ for (const [ramp, wantIn] of [[4, true], [5, false]]) {
     await sleep(150);
     d = await state(p);
   }
-  check(d.lastJump && d.lastJump.inLagoon === wantIn, wantIn ? 'a jump off the outer ramp lands inside the lagoon' : 'a jump off the inner ramp lands back out on the lake');
+  check(d.lastJump && d.lastJump.inLagoon === wantIn, (wantIn ? 'a jump off the outer ramp lands inside the lagoon' : 'a jump off the inner ramp lands back out on the lake') + ` (${JSON.stringify(d.lastJump)}, boat ${Math.round(d.boat.x)},${Math.round(d.boat.y)})`);
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
   await p.close();
 }
