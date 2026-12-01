@@ -119,6 +119,6 @@ being that, which is the big piece of work in this list.
     the mountain tops are 3600 up and the Spire about 1100. The world-size dial scales
     heights with everything else.
 39. **The start mark moved** a few squares, from in front of the start pier to beside it,
-    so the boat does not start facing a wall of boards. The painter still shows the old spot.
+    so the boat does not start facing a wall of boards. The painter has the new spot too.
 40. **SHIFT on the island is a plain speed-up,** not the triple boost. Bringing the
     rhythm boost (and ramps, jumps) over is part of moving the lake's game onto the island.
