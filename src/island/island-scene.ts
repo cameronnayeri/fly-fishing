@@ -37,6 +37,7 @@ import { IslandWorld, mapPicture } from './island-world';
 const T = TUNING.island;
 const B = TUNING.boat;
 const SCALE_KEY = 'pond.island.scale'; // remembers the world size in this browser
+const PACE_KEY = 'pond.island.pace'; // and the boat speed
 const JCOLOR: Record<Judgement, string> = { perfect: COLORS.perfect, good: COLORS.good, miss: COLORS.miss };
 const shake = (amp: number, dur?: number): void => fx.shake(Math.round(amp * TUNING.juice.amount), dur);
 const SAY: Record<BoostMode, string> = {
@@ -46,11 +47,13 @@ const SAY: Record<BoostMode, string> = {
 
 export class IslandScene implements Scene {
   name = 'island';
-  controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  boost, on the beat', 'B  switch boost (triple / sling)', '- / =  world smaller / bigger', 'R  back to the start'];
+  controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  boost, on the beat', 'B  switch boost (triple / sling)', '- / =  world smaller / bigger', ', / .  boat slower / faster', 'R  back to the start'];
   private world: IslandWorld | null = null;
   private map: HTMLCanvasElement | null = null;
   private boat: Boat = makeBoat({ x: 0, y: 0 }, 0); // in boat space
   private scale: number = T.worldScale;
+  private pace: number = T.boatSpeed; // boat speed: how many times its normal distance it covers
+  private paceFlash = 0;
   private y = 0; // the boat's height, in boat space
   private fall = 0; // how fast it is dropping down a waterfall
   private cam = new THREE.Vector3();
@@ -80,8 +83,19 @@ export class IslandScene implements Scene {
   /** Height of the water or ground under a boat-space point, in boat space. */
   private surface = (p: P): number => surfaceAt(this.toWorld(p)) * this.scale;
   /** The island's shoreline, in boat space. */
+  // The boat speed setting works here: driveBoat moves the boat at its normal speed and
+  // asks where it ends up, and the step it took is stretched by `pace` first. So the boost,
+  // the sounds and the feel of the throttle are all unchanged; it just covers more water.
   private collide: Collide = (p, r) => {
-    const res = islandPushOut(this.toWorld(p), r / this.scale);
+    const from = this.toWorld(this.boat.pos);
+    const to = this.toWorld({ x: this.boat.pos.x + (p.x - this.boat.pos.x) * this.pace, y: this.boat.pos.y + (p.y - this.boat.pos.y) * this.pace });
+    // In short steps, so a fast boat on a small world cannot skip through a thin dock.
+    const n = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 50));
+    let res = { pos: from, hit: false, n: { x: 0, y: 0 } };
+    for (let i = 1; i <= n; i++) {
+      const step = islandPushOut({ x: res.pos.x + (to.x - from.x) / n, y: res.pos.y + (to.y - from.y) / n }, r / this.scale);
+      res = step.hit ? step : { ...step, hit: res.hit, n: res.n };
+    }
     return { pos: this.fromWorld(res.pos), hit: res.hit, n: res.n };
   };
 
@@ -97,6 +111,15 @@ export class IslandScene implements Scene {
       }
     }
     this.scale = k > 0 ? Math.min(4, Math.max(0.1, k)) : T.worldScale;
+    let v = Number(params.boatspeed);
+    if (!(v > 0)) {
+      try {
+        v = Number(localStorage.getItem(PACE_KEY));
+      } catch {
+        v = 0;
+      }
+    }
+    this.pace = v > 0 ? Math.min(5, Math.max(0.2, v)) : T.boatSpeed;
     this.world.setScale(this.scale);
     const s = startPoint();
     this.boat = makeBoat(this.fromWorld(s.pos), s.heading);
@@ -164,6 +187,22 @@ export class IslandScene implements Scene {
     this.reset(false);
   }
 
+  /** Steps the boat speed down or up a notch (TUNING.island.boatSpeeds). */
+  private repace(dir: number): void {
+    const steps = T.boatSpeeds as readonly number[];
+    let i = 0;
+    steps.forEach((v, j) => {
+      if (Math.abs(v - this.pace) < Math.abs(steps[i] - this.pace)) i = j;
+    });
+    this.pace = steps[Math.max(0, Math.min(steps.length - 1, i + dir))];
+    this.paceFlash = 2;
+    try {
+      localStorage.setItem(PACE_KEY, String(this.pace));
+    } catch {
+      // no storage here; the speed just is not remembered
+    }
+  }
+
   update(dt: number): void {
     const t = now();
     if (!music.playing) music.start();
@@ -176,6 +215,8 @@ export class IslandScene implements Scene {
       if (p.key === 'KeyR') this.reset(true);
       if (p.key === 'Minus' || p.key === 'NumpadSubtract' || p.key === 'BracketLeft') this.resize(-1);
       if (p.key === 'Equal' || p.key === 'NumpadAdd' || p.key === 'BracketRight') this.resize(1);
+      if (p.key === 'Comma') this.repace(-1);
+      if (p.key === 'Period') this.repace(1);
       if (p.key === 'KeyB') {
         this.boostMode = this.boostMode === 'triple' ? 'sling' : 'triple';
         this.triple.reset();
@@ -190,6 +231,7 @@ export class IslandScene implements Scene {
       }
     }
     this.flash = Math.max(0, this.flash - dt);
+    this.paceFlash = Math.max(0, this.paceFlash - dt);
     this.hintFor = Math.max(0, this.hintFor - dt);
     const throttle = (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (input.isDown('KeyS', 'ArrowDown') ? 1 : 0);
     const steer = (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) - (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
@@ -402,8 +444,10 @@ export class IslandScene implements Scene {
     const size = `world size x${this.scale}`;
     textR(c, this.flash > 0 ? `${size}   - smaller   = bigger` : size, 474, 18, this.flash > 0 ? COLORS.accent : COLORS.dim);
     if (this.bumped > 0) text(c, 'bump', 8, 20, COLORS.dim);
+    const pace = `boat speed x${this.pace}`;
+    textR(c, this.paceFlash > 0 ? `${pace}   , slower   . faster` : pace, 474, 28, this.paceFlash > 0 ? COLORS.accent : COLORS.dim);
     const streak = this.boostMode === 'triple' ? this.triple.streak : this.sling.streak;
-    textR(c, `boost: ${this.boostMode}${streak > 1 ? '  x' + streak : ''}   B switches`, 474, 28, COLORS.dim);
+    textR(c, `boost: ${this.boostMode}${streak > 1 ? '  x' + streak : ''}   B switches`, 474, 38, COLORS.dim);
     if (this.hintFor > 0) textC(c, this.hint, (W + T.mapSize + 12) / 2, H - 22, COLORS.text); // centred beside the corner map
     fx.draw(c);
   }
@@ -413,8 +457,8 @@ export class IslandScene implements Scene {
   }
 
   /** For the browser tests. Positions and heights are in painted-world units. */
-  debug(): { x: number; y: number; height: number; speed: number; onWater: boolean; place: string | null; scale: number; boost: BoostMode; triples: number; streak: number } {
+  debug(): { x: number; y: number; height: number; speed: number; onWater: boolean; place: string | null; scale: number; pace: number; boost: BoostMode; triples: number; streak: number } {
     const at = this.toWorld(this.boat.pos);
-    return { x: at.x, y: at.y, height: this.y / this.scale, speed: this.boat.speed, onWater: onWater(at), place: this.place, scale: this.scale, boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak };
+    return { x: at.x, y: at.y, height: this.y / this.scale, speed: this.boat.speed, onWater: onWater(at), place: this.place, scale: this.scale, pace: this.pace, boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak };
   }
 }

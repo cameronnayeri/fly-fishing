@@ -239,6 +239,8 @@ export const TUNING = {
     mapSize: 96, // px: the little map in the corner
     worldScale: 1, // how big the world is next to the boat (0.5 = half size: everything twice as close, the boat feels twice as big and fast)
     worldScales: [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2], // the steps - and = go through in the game
+    boatSpeed: 1, // how many times its normal distance the boat covers on the island (the boost and its feel stay the same)
+    boatSpeeds: [0.5, 0.75, 1, 1.5, 2, 3, 4], // the steps , and . go through in the game
   },
 
   tying: {

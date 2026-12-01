@@ -67,6 +67,35 @@ describe('keeping the boat on the water', () => {
   });
 });
 
+describe('getting around', () => {
+  // Every square a boat can reach from the start (waterfalls count both ways, as in the game).
+  const reach = new Uint8Array(SIZE * SIZE);
+  const s = startPoint().pos;
+  const q = [Math.floor(s.y / SQUARE) * SIZE + Math.floor(s.x / SQUARE)];
+  reach[q[0]] = 1;
+  for (let h = 0; h < q.length; h++) {
+    const x = q[h] % SIZE, y = Math.floor(q[h] / SIZE);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!waterSquare(nx, ny) || reach[ny * SIZE + nx]) continue;
+      reach[ny * SIZE + nx] = 1;
+      q.push(ny * SIZE + nx);
+    }
+  }
+  const at = (gx: number, gy: number): boolean => reach[gy * SIZE + gx] === 1;
+  it('every lake on the way up can be reached by boat from the start', () => {
+    const places: [string, number, number][] = [
+      ['Middle Lake', 250, 300], ['Highland Lake', 282, 205], ['Pine Lake', 236, 154], ['Gate Lake', 244, 106],
+      ['Summit Lake', 262, 70], ['Crown Basin', 296, 34], ['Stilt Pool', 110, 250], ['Canyon River', 342, 338],
+      ['Lily Marsh', 140, 390], ['the Grotto', 170, 166],
+    ];
+    for (const [name, gx, gy] of places) expect(at(gx, gy), name).toBe(true);
+  });
+  it('the Trick Lagoon is walled in (it is meant to need a jump)', () => {
+    expect(at(405, 165)).toBe(false);
+  });
+});
+
 describe('place names', () => {
   it('names the region you are in, without its number or notes', () => {
     expect(placeNear({ x: 300 * SQUARE, y: 395 * SQUARE })).toBe('DOCKSIDE HARBOR');

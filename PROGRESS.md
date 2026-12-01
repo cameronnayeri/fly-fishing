@@ -18,6 +18,11 @@ the file with `?scene=island` on the end).
 - **The boost works here, both kinds,** just like on the lake: hold W and play SHIFT on
   the beat; **B** switches triple and sling. The music plays on the island now. **R**
   goes back to the start. The corner map shows where you are; the place name is top left.
+- **Boat speed: , and .** Makes the boat cover less or more water, x0.5 to x4, without
+  changing the boost. Shown top right and remembered.
+- **The way in:** from the start, head north up the harbor into the river; it climbs a
+  waterfall into Middle Lake. (The first island build had the harbor boardwalk across
+  the river mouth by mistake; fixed.)
 - Open anywhere with `?scene=island&at=244,112` (a square on the map, x then y).
 
 **What to try (about 10 minutes)**
@@ -266,6 +271,10 @@ Nothing.
   frame had been shifting that by luck). It now starts 60 back and takes off at about 215,
   inside the 200-280 the lagoon is built for. The island bot presses with the beat's exact
   time even on a late frame, since the island draws slowly in the test browser.
+- 2026-11-30, 10.7-10.8: the harbor boardwalk blocked the river to Middle Lake (my draft's
+  mistake; the only way in was round by sea and up the canyon). Fixed in the map, the
+  painter's draft and its saved map; a reachability unit test now guards the route.
+  Boat speed setting (, and .) stretches each driving step, so the boost is unchanged.
 
 - 2026-11-30 Cameron's new direction: a pure fishing and rhythm fusion, less real and
   more absurd. Third person on a boat you drive, fly casting kept, bird's eye osu fight

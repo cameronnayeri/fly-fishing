@@ -71,6 +71,28 @@ const state = (p) => p.evaluate(() => window.__game.island.debug());
   await p.close();
 }
 
+// The boat speed setting: . twice is x2, and the same drive covers about twice the water.
+{
+  const p = await open(b, '?scene=island');
+  await p.keyboard.press('Period');
+  await sleep(200);
+  await p.keyboard.press('Period');
+  await sleep(200);
+  const s = await state(p);
+  check(s.pace === 2, `. twice makes the boat x2 (x${s.pace})`);
+  await p.keyboard.down('KeyW');
+  await sleep(3000);
+  await p.keyboard.up('KeyW');
+  const z = await state(p);
+  check(Math.hypot(z.x - s.x, z.y - s.y) > 400, `it covers more water (${Math.round(Math.hypot(z.x - s.x, z.y - s.y))} units)`);
+  check(z.onWater, 'and stays on the water');
+  await p.keyboard.press('Comma');
+  await sleep(200);
+  check((await state(p)).pace === 1.5, ', makes it slower again');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
 // The world-size dial: - twice makes the world half size, the boat stays where it was on
 // the map, and the same drive covers about twice as much of the map.
 {

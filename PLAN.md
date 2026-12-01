@@ -297,6 +297,20 @@ Cameron, trying it: "needs the boost mechanics from the main game".
 - [x] 10.6 Fixed on the way: a jump on the lake now flies on the music clock (the clock
       that times its landing), so a slow frame cannot cut it short.
 
+Cameron: "how do i get into the main area? also can you give me a modifier for boat speed?"
+
+- [x] 10.7 The way in. The draft map's harbor boardwalk ran straight across the mouth of
+      the river up to Middle Lake. It now stops either side of the river (in the game and
+      in the painter).
+      Done when: a unit test shows every lake on the route (Middle, Highland, Pine, Gate,
+      Summit, Crown Basin, the Stilt Pool, the canyon, the marsh, the grotto) can be
+      reached by boat from the start, and the Trick Lagoon cannot.
+- [x] 10.8 Boat speed. , and . make the boat cover less or more water (x0.5 to x4)
+      without changing the boost or how the throttle feels. It is remembered. Fast boats
+      move in short steps so they cannot skip through a thin dock.
+      Done when: . twice is x2 and the same drive covers more water, and , slows it
+      again (browser test).
+
 **GATE 1 again. Stop.** Cameron drives the island. The questions: what world size feels
 right, does it feel like a place, and what should come next there (fish, the waterfall
 climb as a challenge, the look)?
