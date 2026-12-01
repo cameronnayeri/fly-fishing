@@ -1,29 +1,28 @@
 # Progress log
 
-## For Cameron (GATE 1 again: lures are ready to play)
+## For Cameron (GATE 1 again: day and night is ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls, **ESC** goes back to the menu,
 **M** mutes. If you have not calibrated on this computer, do "Calibrate timing" first.
 
 **What changed since the build you played**
-- **Four lures, all there from the start. 1, 2, 3, 4 picks one** any time you are not in
-  a fight. The one you have is shown top left and on the end of your line in its color.
-  It does not change what bites; it helps in the fight, small fish and big alike.
-  - **1 Fly: tough hook.** Misses cost half as much HOOK.
-  - **2 Popper: big circles.** Notes and hold rings are almost half as big again.
-  - **3 Spinner: tight swings.** Notes are about half as far apart.
-  - **4 Jig: slow-mo.** On the first beat of the fight the music drops to three quarters
-    speed (110 to about 82) and the whole fight plays slower. The music comes back up
-    on the next bar after.
-- **Fixed:** a fish could be "landed" without hitting anything, as long as the HOOK
-  never ran out. You now have to hit the NET note, or it gets away.
+- **A day goes by.** Dawn, day, dusk and night, about four minutes for the whole round,
+  counted in bars of the music (so slow-mo slows the clock too). The sky, water, land
+  and light change; at night there are stars and a moon. The clock is top right.
+  **T** skips to the next part of the day. The time carries on where you left it.
+- **Night fishing.** Your boat has a lantern. At night fish shadows fade into the dark
+  water beyond its light, so you fish close, or go after what gives itself away
+  (Lanternjaw's light, monster bubbles).
+- **Night fish.** Lanternjaw only comes out at night now (its spot in the far north, and
+  far out in the scatter). A new small fish, the **Bullhead**, only comes out after dark,
+  near the dock. It teaches letting go: its little fight always ends in a jump. The fish
+  change shift at dusk and dawn. The log marks night fish "(after dark)".
 
 **What to try (about 10 minutes)**
-1. "Test: fight a monster" with each lure in turn (pick it with 1 to 4 on the lake
-   first; it is remembered). Which ones feel like they help?
-2. The Jig especially: does the slow-down feel good, or like the game is lagging?
-3. A few small fish with the Spinner and the Popper.
+1. Fish the dock in the day, press T twice to get to night, and fish it again.
+2. At night, go north and look for Lanternjaw's light.
+3. Leave it running through a whole day. Is four minutes right?
 
 **The loop**
 - **W / S** throttle and reverse, **A / D** steer, **SHIFT** boosts (two kinds, **B** switches). The boat has weight.
@@ -37,6 +36,7 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - Ordinary fish: a little fight of its own (same rules as the big ones), and it is in the boat.
 - **Ramps**: hit one fast to jump. **W S A D on a beat** in the air for tricks.
 - **1 2 3 4**: pick a lure. Each one helps in the fight a different way.
+- **T**: skip to the next part of the day.
 - Rare fish and monsters: the camera goes overhead and it is the rhythm fight you know.
   The fish tows the boat while you play. Miss too much and it is gone.
 - W or S while the fly is out reels in and drives off.
@@ -47,7 +47,7 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - A little farther out: more bass, the odd pike.
 - North west, in the lily pads (a boost or two away): the **Bogwump**.
 - North east, in the rock garden: pike, and **Snaggletusk**.
-- Due north past the middle: a sturgeon, and beyond it **Lanternjaw** (look for the light).
+- Due north past the middle: a sturgeon, and beyond it **Lanternjaw**, at night only (look for the light).
 - Everywhere else: scattered fish. Past the middle of the lake the scatter includes
   pike, sturgeon and the odd monster. Bubbles always mean a monster.
 
@@ -75,6 +75,12 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - Where the ramps and the lagoon are: `RAMPS` and `LAGOON` in `src/data/lake.ts`.
 - `lure.toughHook` (0.5), `lure.bigCircles` (1.45), `lure.tightSwings` (0.55),
   `lure.slowmo` (0.75): how much each lure helps. The lures are `src/data/lures.ts`.
+- `day.bars` (112): how long a whole day is, in bars. `day.start` (0.3): where the very
+  first day starts. `day.nightFrom` / `day.nightTo` (0.8 / 0.2) and `day.fade` (0.05):
+  when night falls and lifts, and how long dusk and dawn last. `day.lampRadius` (130).
+- The colors of each part of the day are `DAY`, `GLOW` and `NIGHT` in
+  `src/lake/world.ts`. What turns up at night is the `night` pool of each spot in
+  `src/data/lake.ts`.
 - `quick.startBeats` (3): beats from the hook to the first note of a small fish.
 - `pond.recastExtra` (110) and `pond.maxLineFar` (340): how much farther a recast goes.
 - SLING: `boat.slingBase` (60) plus `boat.slingPer` (80) per beat wound, `boat.slingMax`
@@ -132,6 +138,11 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - The three rounds change how the fight looks and pulls, and make later phrases
   busier. They do not add a new thing to do. If the rounds should each have their own
   move, that is the next step (see QUESTIONS).
+- The lantern's light is a hard-edged disc on the water (solid colors, no glow yet). It
+  also shows in the overhead fight view, as a pale circle round the boat.
+- The music does not change at night.
+- The time is saved when you leave the lake. Use T, or `?time=day` on the address, to
+  get back to the daytime quickly.
 - The Jig changes the actual tempo of the drum loop. With a real music file (only when
   the game is served, not the double-click build), it would play the file slower,
   which also lowers its pitch, like a tape slowing down.
@@ -258,4 +269,9 @@ Nothing.
   circles, Spinner tight swings, Jig slow-mo with a real tempo change), and the net
   must be hit to land a fish. `npm run verify` green: typecheck, 119 unit tests,
   single-file build, 6 browser tests.
+- 2026-11-30 Cameron: day and night next, no design given. Picked: about four minutes a
+  day counted in bars, a lantern you fish by at night, Lanternjaw night-only, a new
+  night small fish (Bullhead) that teaches letting go, T to skip ahead.
+- 2026-11-30 Ninth pass (PLAN 9.1 to 9.3). `npm run verify` green: typecheck, 123 unit
+  tests, single-file build, 6 browser tests.
 

@@ -69,7 +69,7 @@ Open questions, each with the reading I picked so the build could keep going.
 
 ## Parked ideas (Cameron's list, 2026-11-30)
 
-Built: jumps and tricks (seventh pass), lures (eighth pass). Next in PLAN: day and night.
+Built: jumps and tricks (seventh pass), lures (eighth pass), day and night (ninth pass).
 Still parked: unlockable zones, the frozen zone, the open world.
 
 Written down so they are not lost. Each needs a decision and a plan task before any
@@ -101,4 +101,12 @@ being that, which is the big piece of work in this list.
     hook, say) would make choosing one a decision. Not added.
 32. **SPEC.md section 10 lists "gear" as out,** and lures are now in. Sessions do not
     edit SPEC.md; say the word and the next one updates it.
+33. **Day and night was built from my own design,** since none was given. Each of these
+    is a choice to change: a whole day is about four minutes; night is about a third of
+    it; at night you fish by your lantern; Lanternjaw is night-only; the new Bullhead is
+    night-only; the time carries on between visits; T skips ahead.
+34. **Should the music change at night?** A slower, sparser loop after dark would make
+    night feel different without looking at the sky. Not done.
+35. **The lantern could be a thing you aim** (a spotlight you swing with the mouse)
+    instead of a pool round the boat. More to do at night, more to explain.
 
