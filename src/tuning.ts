@@ -14,6 +14,7 @@ export const TUNING = {
     bpm: 110, // tempo of the built-in drum loop
     lookahead: 0.2, // how far ahead drum hits are scheduled (does not change timing)
     volume: 0.5, // master volume of the drum loop
+    fadeBars: 2, // how many bars one area's music takes to fade into the next (island)
   },
 
   timing: {
@@ -233,8 +234,9 @@ export const TUNING = {
     rampMin: 60, // the slowest you can hit a ramp and still take off
     fogNear: 5000, // fog starts this far away in bright areas (each area has its own; see island-world.ts)
     fogFar: 34000, // and hides everything past here
-    camBack: 190, // camera distance behind the boat
-    camUp: 120, // and above it
+    camBack: 175, // camera distance behind the boat
+    camUp: 58, // and above it (low, so the boat and the scenery ahead are both in the picture)
+    camBoatFrame: 0.4, // the boat always stays in the picture: at most this far from the middle to the bottom edge (0 middle, 1 bottom)
     camAhead: 260, // how far ahead of the boat it looks
     camLift: 75, // how far above the water it looks (higher tips the view up toward the cliffs and peak)
     camTilt: 0.45, // radians: the most the camera tips up to show something tall ahead

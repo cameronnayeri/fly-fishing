@@ -144,6 +144,8 @@ async function driveUntil(p, done, secs) {
   await sleep(400);
   const t = await state(p);
   check(t.area === 'VALLEY TOWN' && t.onWater, `5 jumps to Valley Town (${t.area})`);
+  const style = await p.evaluate(() => window.__game.music.style);
+  check(style === 'town', `and the music changes to Valley Town's (${style})`);
   await p.keyboard.press('Digit8');
   await sleep(400);
   const u = await state(p);

@@ -367,6 +367,7 @@ export class LakeScene implements Scene {
     this.night = isNight(this.phase);
     this.tintAmt = 0;
     this.empty.clear();
+    if (!this.isle) music.setStyle('lake');
     if (this.isle) {
       this.enterIsland(params);
       this.layOutSpots(t);

@@ -369,6 +369,14 @@ the map. dont get approval from me until you complete the entire build out."
       Done when: on the island a cast hooks, fights and lands a fish; night comes with its
       own fish; all the island driving tests still pass inside it (browser test).
 
+- [x] 11.6 Asked for at the gate (Cameron, 2026-12-01): the driving camera shows more of
+      the boat, and each area has its own music that blends into the next. Camera lower and
+      a little further back, and it never tips up so far that the boat leaves the lower
+      part of the picture. Music: one arrangement per area on the same tempo and chords,
+      faded over two bars on the same beat.
+      Done when: the boat is in the picture while driving; the music follows the area
+      (browser test).
+
 **GATE 1 again. Stop.** Cameron drives Crescent Mountain. The questions: does it feel
 vertical enough, do the areas feel distinct, and which places want more in them?
 

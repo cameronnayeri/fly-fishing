@@ -16,6 +16,7 @@
 // facing a direction with &face=90 (degrees, 0 = east, 90 = south), at another size with
 // &scale=0.5. Keys 1 to 8 jump straight to each area.
 
+import { AREA_STYLES } from '../core/styles';
 import * as THREE from 'three';
 import { now, sfx } from '../core/audio';
 import { beatAt, beatTime } from '../core/clock';
@@ -226,6 +227,7 @@ export class IslandScene implements Scene {
 
   exit(): void {
     music.stop();
+    music.setStyle('lake');
     this.world?.leave();
     input.botDriving = false;
   }
@@ -548,6 +550,7 @@ export class IslandScene implements Scene {
     const w = this.toWorld(this.boat.pos);
     const gx = Math.floor(w.x / SQUARE), gy = Math.floor(w.y / SQUARE);
     this.area = areaAt(gx, gy, this.yw());
+    music.setStyle(AREA_STYLES[this.area]); // each area has its own music, faded into on the same beat
     this.landmark = landmarkNear(w);
     this.blendLook(dt, gx, gy);
     this.placeCamera(dt);
@@ -736,6 +739,14 @@ export class IslandScene implements Scene {
     }
     const fast = Math.max(0, (this.boat.speed - B.maxSpeed) / (topSpeed(B.boostLevels) - B.maxSpeed));
     this.fov = TUNING.camera.fov + TUNING.camera.boostFov * Math.min(1, air ? 1 : fast);
+    if (!this.high) {
+      // However far it tips up toward the scenery, the boat stays in the lower part of the picture.
+      const toBoat = new THREE.Vector3(p.x, this.y + this.hopY + 12, p.y).sub(this.cam);
+      const toLook = this.look.clone().sub(this.cam);
+      const flat = Math.hypot(toLook.x, toLook.z);
+      const most = Math.atan2(toBoat.y, Math.hypot(toBoat.x, toBoat.z)) + T.camBoatFrame * ((this.fov * Math.PI) / 180 / 2);
+      if (Math.atan2(toLook.y, flat) > most) this.look.y = this.cam.y + flat * Math.tan(most);
+    }
     w.aim(this.cam, this.look, this.fov);
     const tilt = air ? Math.max(-0.5, Math.min(0.5, this.vy / 2000)) : this.vy < -50 ? -0.25 : this.climbing ? 0.45 : 0;
     w.placeBoat(p, this.y + this.hopY, this.boat.heading, tilt);

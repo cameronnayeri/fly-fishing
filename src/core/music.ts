@@ -9,8 +9,9 @@
 // time from its index, never by adding lengths together.
 
 import { TUNING } from '../tuning';
-import { audio, hiss, kick, out, tone } from './audio';
+import { audio, out } from './audio';
 import type { Timing } from './clock';
+import { STYLES } from './styles';
 
 export interface TrackData {
   file: string; // audio file name inside public/music/
@@ -40,15 +41,6 @@ export function retime(t: Timing, atBeat: number, bpm: number): Timing {
   return { bpm, beat0: at - (atBeat * 60) / bpm };
 }
 
-// Four bars: Am, F, C, G. Bass roots and the three chord tones the pluck plays.
-const BASS = [110, 87.31, 130.81, 98];
-const ARP = [
-  [440, 523.25, 659.25],
-  [440, 523.25, 698.46],
-  [392, 523.25, 659.25],
-  [392, 493.88, 587.33],
-];
-const ARP_ORDER = [0, 1, 2, 1, 0, 2, 1, 2];
 
 class Music {
   timing: Timing = { bpm: TUNING.music.bpm, beat0: 0 };
@@ -63,6 +55,10 @@ class Music {
   private sched: Timing = { bpm: TUNING.music.bpm, beat0: 0 }; // what the scheduler is using (it runs a little ahead)
   private switchAt: { time: number; timing: Timing } | null = null; // when `timing` itself changes over
   private baseBpm: number = TUNING.music.bpm; // the track's own tempo
+  // The arrangement (core/styles.ts). Each one plays into its own volume, so changing
+  // arrangement fades one out while the next fades in, on the same beat.
+  style = 'lake';
+  private layers = new Map<string, GainNode>();
 
 
   /** Tries to load public/music/track.json + its audio. Silent if missing. */
@@ -106,6 +102,8 @@ class Music {
       return;
     }
     this.source = 'drums';
+    this.layers.clear();
+    this.layer(this.style).gain.value = 1;
     this.baseBpm = TUNING.music.bpm;
     this.pending = null;
     this.switchAt = null;
@@ -130,6 +128,7 @@ class Music {
     this.fileNode?.stop();
     this.fileNode = null;
     this.gain = null;
+    this.layers.clear();
     this.pending = null;
     this.switchAt = null;
   }
@@ -154,6 +153,37 @@ class Music {
     }
     this.pending = { step: beat * 2, timing };
     return timing;
+  }
+
+  /** A volume for one arrangement, made silent the first time it is asked for. */
+  private layer(name: string): GainNode {
+    let l = this.layers.get(name);
+    if (!l) {
+      l = audio().createGain();
+      l.gain.value = 0;
+      l.connect(this.gain!);
+      this.layers.set(name, l);
+    }
+    return l;
+  }
+
+  /**
+   * Changes the arrangement (a name in core/styles.ts), fading over TUNING.music.fadeBars
+   * so there is no seam. The beat carries straight on. Calling it again with the same name
+   * does nothing, so it can be called every frame.
+   */
+  setStyle(name: string): void {
+    if (name === this.style || !STYLES[name]) return;
+    this.style = name;
+    if (!this.playing || !this.gain || this.source !== 'drums') return;
+    const t = audio().currentTime;
+    const fade = (TUNING.music.fadeBars * 4 * 60) / this.timing.bpm;
+    this.layer(name);
+    for (const [key, l] of this.layers) {
+      l.gain.cancelScheduledValues(t);
+      l.gain.setValueAtTime(l.gain.value, t);
+      l.gain.linearRampToValueAtTime(key === name ? 1 : 0, t + fade);
+    }
   }
 
   /** The tempo factor in force now (1 is the track's own). */
@@ -201,24 +231,9 @@ class Music {
   }
 
   private hit(step: number, t: number): void {
-    const g = this.gain!;
-    const beat = step / 2;
-    const inBar = beat % 4; // 0, 0.5, 1 ... 3.5
-    const bar = Math.floor(beat / 4) % 4;
-    // Drums: kick on 1 and 3 (plus a soft push before 3), snare on 2 and 4, hats on eighths.
-    if (inBar === 0) kick(t, 0.9, g);
-    if (inBar === 2) kick(t, 0.75, g);
-    if (inBar === 1.5) kick(t, 0.35, g);
-    if (inBar === 1 || inBar === 3) {
-      hiss(t, 0.11, 0.32, 1900, g);
-      tone(190, t, 0.05, 0.08, 'triangle', g);
-    }
-    hiss(t, 0.025, step % 2 ? 0.05 : 0.09, 7800, g);
-    // Bass: the root on every beat, an octave up on the "and".
-    if (step % 2 === 0) tone(BASS[bar], t, 0.2, 0.15, 'triangle', g);
-    else tone(BASS[bar] * 2, t, 0.08, 0.05, 'triangle', g);
-    // A quiet pluck walking the chord, so bars are easy to feel.
-    tone(ARP[bar][ARP_ORDER[step % 8]], t, 0.1, 0.028, 'square', g);
+    const bar = Math.floor(step / 8) % 4;
+    // Every arrangement that can be heard (the one playing, and any still fading out).
+    for (const [name, l] of this.layers) if (name === this.style || l.gain.value > 0.001) STYLES[name](step, t, l, bar);
   }
 }
 

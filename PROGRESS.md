@@ -5,7 +5,21 @@
 **How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or add
 `?scene=island` to the address).
 
-**Newest: the island has the fishing, and day and night.** Everything from the lake mode
+**Newest of all: the camera and the music.**
+- The camera sits lower and a little further back, and the whole boat is always in the
+  picture while you drive. It still looks up toward big things, but only as far as it can
+  without losing the boat.
+- **Every area has its own music:** a sunny steel-drum loop in the cove, a dusty gallop in
+  Red Canyon, dripping echoes in the gorge and caves, a murky marimba with frogs in the
+  swamp, an oom-pah and music box in Valley Town, a rippling arpeggio with rushing water
+  at Blue Falls, big drums and brass on the Mountain, dreamy bells on the Sky Island, and
+  something wide and sparse out at sea. Crossing into an area fades the old music out and
+  the new one in over two bars, on the same beat, so the boost and fishing timing never
+  change. They all share the same chords, so the fade never clashes.
+- **None of the new music has been heard by me** (I write it without listening). It is
+  kept short and quiet, with no held notes. Tell me which ones work and which do not.
+
+**Then: the island has the fishing, and day and night.** Everything from the lake mode
 works on the island: casting on the beat, stripping, setting the hook, the small fights
 and the big ones, the catch card and the log, the four lures, the boosts, and the clock
 (T skips ahead). About 250 fishing spots are spread over every area, and each area has
@@ -299,6 +313,13 @@ Nothing.
 
 ## Log
 
+- 2026-12-01, 11.6: island camera camBack 175, camUp 58, plus camBoatFrame: after the
+  tilt is worked out, the look point is lowered if needed so the boat stays within 40% of
+  the half-screen below the middle. Music: core/styles.ts holds the arrangements (the
+  lake's old loop is 'lake', unchanged); Music plays each into its own gain and
+  setStyle() ramps them over TUNING.music.fadeBars. Same tempo and chords throughout, so
+  nothing timed moves. The island calls setStyle(AREA_STYLES[area]) every frame. Untested
+  by ear.
 - 2026-12-01, 11.5: the lake's fishing on the island. LakeScene takes an optional
   IslandScene: the island drives (driveStep), handles view keys (viewKeys) and runs its
   world and camera (follow); LakeScene does everything else and its LakeWorld becomes an
