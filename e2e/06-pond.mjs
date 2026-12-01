@@ -84,6 +84,68 @@ for (const [ramp, wantIn] of [[4, true], [5, false]]) {
   await p.close();
 }
 
+// Lures: 1 to 4 picks one; the Jig slows the music down for the fight and back after.
+{
+  const p = await open(b, '?scene=pond&seed=3');
+  await p.evaluate(() => localStorage.removeItem('pond.lure'));
+  await p.keyboard.press('Digit2');
+  await sleep(300);
+  check((await state(p)).lure === 'popper', 'pressing 2 picks the Popper');
+  await p.keyboard.press('Digit4');
+  await sleep(300);
+  check((await state(p)).lure === 'jig', 'pressing 4 picks the Jig');
+  await p.evaluate(() => localStorage.removeItem('pond.lure'));
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+{
+  const p = await open(b, '?scene=pondfight&seed=5&species=bass&lure=jig&bot=fightPerfect');
+  let slowSeen = false;
+  let fightBpm = null;
+  let d = await state(p);
+  for (let i = 0; i < 300 && d.mode !== 'card'; i++) {
+    await sleep(200);
+    d = await state(p);
+    if (d.mode === 'fight') {
+      fightBpm = d.fightBpm;
+      if (Math.abs(d.bpm - 82.5) < 0.01) slowSeen = true;
+    }
+  }
+  check(fightBpm !== null && Math.abs(fightBpm - 82.5) < 0.01 && slowSeen, `JIG: the fight and the music both run at 82.5 (fight ${fightBpm})`);
+  check(d.mode === 'card' && d.card.landed && d.card.accuracy >= 90, `JIG: the clock bot still lands it cleanly (${d.card?.accuracy}%)`);
+  for (let i = 0; i < 30 && d.bpm !== 110; i++) {
+    await sleep(200);
+    d = await state(p);
+  }
+  check(Math.abs(d.bpm - 110) < 0.01, 'JIG: after the fight the music is back to 110');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+for (const [lure, field, want] of [['popper', 'hitScale', 1.45 * 1.6], ['fly', 'lossScale', 0.5]]) {
+  const p = await open(b, `?scene=pondfight&seed=5&species=bass&lure=${lure}&bot=fightPerfect`);
+  let d = await state(p);
+  for (let i = 0; i < 40 && d.mode !== 'fight'; i++) {
+    await sleep(150);
+    d = await state(p);
+  }
+  check(Math.abs(d[field] - want) < 0.01, `${lure.toUpperCase()}: the fight has ${field} ${d[field]}`);
+  await p.close();
+}
+{
+  // The Spinner in a small fish's fight, and the Jig, still land with a clock player.
+  for (const lure of ['spinner', 'jig']) {
+    const p = await open(b, `?scene=pondsmall&seed=4&species=perch&lure=${lure}&bot=loop`);
+    let d = await state(p);
+    for (let i = 0; i < 150 && d.caught < 2; i++) {
+      await sleep(200);
+      d = await state(p);
+    }
+    check(d.caught >= 2, `small fish with the ${lure}: landed one, then another`);
+    check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+    await p.close();
+  }
+}
+
 // Casting again with the line already on the water reaches farther.
 {
   const p = await open(b, '?scene=pond&seed=3&near=7&species=pike');
@@ -223,8 +285,8 @@ for (const small of ['mini']) {
   }
 }
 {
-  const p = await open(b, '?scene=pondsmall&seed=4&bot=fightIdle');
-  await sleep(9000);
+  const p = await open(b, '?scene=pondsmall&seed=4&bot=fightIdle&lure=fly');
+  await sleep(11000);
   const d = await state(p);
   check(d.caught === 0 && d.last && d.last.landed === false, 'small fish: doing nothing loses it');
   await p.close();

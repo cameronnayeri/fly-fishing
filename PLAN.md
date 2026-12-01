@@ -208,9 +208,32 @@ tricks first, then lures, then day and night.
 **GATE 1 again. Stop.** Cameron plays. The questions: are jumps and tricks fun, do they
 fit the rhythm, and is the lagoon worth the effort of getting into?
 
+Cameron: "continue". On to lures. His design: all four from the start (it is a demo),
+and a lure does not change what bites; each one helps in the fight a different way
+(bigger circles, less distance between circles, slow-mo).
+
+### Eighth pass: lures
+
+- [x] 8.1 Four lures, picked with 1 to 4 any time you are not in a fight, remembered
+      between visits, shown on the line in their own color. Fly: tough hook (misses
+      cost half). Popper: big circles. Spinner: tight swings (notes much closer).
+      Jig: slow-mo. They apply to small fish and rare fish alike.
+      Done when: unit tests show each lure helps exactly one way and the Fly, Popper and
+      Spinner do what they say; 1 to 4 picks them (browser test).
+- [x] 8.2 Slow-mo. With the Jig, the music drops to three quarters tempo on the first
+      beat of the fight, the fight is played on that tempo, and the music goes back to
+      normal on the next bar after the fight. The beat count carries straight on.
+      Done when: a unit test shows the beat count is unbroken through both changes; a
+      clock bot lands a Jig fight cleanly while the music is at 82.5, and the music is
+      back at 110 afterwards (browser test).
+- [x] 8.3 Fixed on the way: a fish could be "landed" without a single hit, as long as
+      the HOOK never ran out (the Fly made that easy). Now it has to be netted: miss the
+      net note and it gets away.
+
+**GATE 1 again. Stop.** Cameron plays. The questions: does each lure feel like it helps,
+and does slow-mo feel good?
+
 ### Next, after Cameron's notes (do not start before the gate)
-- Lures that change the rhythm mechanics (design to agree first: how you get them, what
-  each one changes).
 - Day and night (design to agree first: how long a day is, what changes at night).
 
 ## Step 2 (outline only, do not start): the look

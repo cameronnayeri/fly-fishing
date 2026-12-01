@@ -5,9 +5,11 @@ import { dist, insideWith } from '../src/core/geom';
 import { BOAT_CLEAR, FIELD, inLagoon, inLake, LAGOON, LAKE_R, LOG_HEIGHT, MINI_FIELD, NET, pushOut, RAMPS, rockHeight, ROCKS, SPOTS, START } from '../src/data/lake';
 import { airBeats, Jump, rampUnder, type Trick } from '../src/lake/jump';
 import { Fight } from '../src/fight/fight';
+import { LURES, lureByKey } from '../src/data/lures';
+import { retime } from '../src/core/music';
 import { PHRASES } from '../src/data/fish';
 import { POND, POND_ORDER } from '../src/data/pond';
-import { generatePattern, noteEnd, noteEndBeat, noteStart } from '../src/fight/patterns';
+import { generatePattern, noteEnd, noteEndBeat, noteStart, type Note } from '../src/fight/patterns';
 import { boostKick, driveBoat, flyBoat, makeBoat, shove, topSpeed, towBoat, tug, tugDir } from '../src/lake/boat';
 import { SlingBoost, TripleBoost } from '../src/lake/boost';
 import { ladder, pitchFor, tripleNotes } from '../src/lake/voice';
@@ -422,6 +424,81 @@ describe('fish in the lake', () => {
     for (let i = 0; i < 90; i++) stepPondFish(f, i * dt, dt, fly, (i * dt) / spb);
     expect(onStrip(f, 'miss', fly, 2)).toBe('spook');
     expect(f.state).toBe('flee');
+  });
+});
+
+describe('lures', () => {
+  const timing = { bpm: 110, beat0: 1 };
+
+  it('there are four, all to hand, each helping a different way', () => {
+    expect(LURES.map((l) => l.key)).toEqual(['fly', 'popper', 'spinner', 'jig']);
+    const helps = (l: (typeof LURES)[number]) => [l.hookLoss < 1, l.noteScale > 1, l.swing < 1, l.tempo < 1];
+    for (const l of LURES) expect(helps(l).filter(Boolean).length).toBe(1);
+    for (let k = 0; k < 4; k++) expect(LURES.filter((l) => helps(l)[k]).length).toBe(1);
+    expect(lureByKey('nonsense').key).toBe('fly');
+    expect(lureByKey('jig').tempo).toBeLessThan(1);
+  });
+
+  it('FLY: a miss costs less of the HOOK', () => {
+    const notes: Note[] = [{ kind: 'tap', beat: 0, x: 100, y: 100, n: 1 }, { kind: 'tap', beat: 2, x: 200, y: 100, net: true, n: 2 }];
+    const loss = (scale: number) => {
+      const f = new Fight(notes, timing, 0, 0, 0, { x: 100, y: 100 });
+      f.lossScale = scale;
+      f.press(beatTime(timing, 0), { x: 400, y: 260 }); // far off the note: a miss
+      return TUNING.fight.hold.start - f.hold;
+    };
+    expect(loss(lureByKey('fly').hookLoss)).toBeCloseTo(loss(1) * TUNING.lure.toughHook, 6);
+  });
+
+  it('POPPER: a press a little off the circle still counts', () => {
+    const notes: Note[] = [{ kind: 'tap', beat: 0, x: 100, y: 100, n: 1 }, { kind: 'tap', beat: 2, x: 200, y: 100, net: true, n: 2 }];
+    const off = { x: 100 + TUNING.fight.hitRadius * TUNING.pond.noteScale * 1.2, y: 100 };
+    const plain = new Fight(notes, timing, 0, 0, 0, off);
+    plain.hitScale = TUNING.pond.noteScale;
+    plain.press(beatTime(timing, 0), off);
+    expect(plain.drainEvents()[0].kind).toBe('miss');
+    const pop = new Fight(notes, timing, 0, 0, 0, off);
+    pop.hitScale = TUNING.pond.noteScale * lureByKey('popper').noteScale;
+    pop.press(beatTime(timing, 0), off);
+    expect(pop.drainEvents()[0].kind).toBe('hit');
+  });
+
+  it('SPINNER: the same fights with the notes much closer together', () => {
+    const sp = lureByKey('spinner');
+    const swing = (k: number) => ({ axis: NET.x, min: TUNING.pond.swingMin * k, maxY: NET.y - 50 });
+    const gap = (k: number) => {
+      let total = 0;
+      let n = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        const notes = generatePattern({ species: 'pike', size: 'medium', bpm: 110, seed, start: { x: 120, y: 120 }, water: FIELD, net: NET, cfg: POND.pike.fight!, avoid: { x: NET.x, y: NET.y, r: BOAT_CLEAR }, maxSpeed: TUNING.pond.swingSpeed * k, swing: swing(k) });
+        for (let i = 1; i < notes.length - 1; i++) {
+          total += dist(noteEnd(notes[i - 1]), noteStart(notes[i]));
+          n++;
+        }
+      }
+      return total / n;
+    };
+    expect(gap(sp.swing)).toBeLessThan(gap(1) * 0.75);
+  });
+
+  it('JIG: a change of tempo keeps the beat count going, so nothing jumps', () => {
+    const slow = retime(timing, 24, 110 * lureByKey('jig').tempo);
+    expect(slow.bpm).toBeCloseTo(82.5, 6);
+    expect(beatTime(slow, 24)).toBeCloseTo(beatTime(timing, 24), 9);
+    expect(beatTime(slow, 25) - beatTime(slow, 24)).toBeCloseTo(60 / 82.5, 9);
+    const back = retime(slow, 40, 110);
+    expect(beatTime(back, 40)).toBeCloseTo(beatTime(slow, 40), 9);
+    // The music's eighth notes, played across both changes, never step backwards or bunch up.
+    let last = -1;
+    let gapMin = 9;
+    for (let step = 0; step < 100; step++) {
+      const tm = step < 48 ? timing : step < 80 ? slow : back;
+      const time = tm.beat0 + (step * 30) / tm.bpm;
+      if (last >= 0) gapMin = Math.min(gapMin, time - last);
+      expect(time).toBeGreaterThan(last);
+      last = time;
+    }
+    expect(gapMin).toBeCloseTo(30 / 110, 6);
   });
 });
 

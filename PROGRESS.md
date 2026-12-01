@@ -1,32 +1,29 @@
 # Progress log
 
-## For Cameron (GATE 1 again: jumps and tricks are ready to play)
+## For Cameron (GATE 1 again: lures are ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls, **ESC** goes back to the menu,
 **M** mutes. If you have not calibrated on this computer, do "Calibrate timing" first.
 
 **What changed since the build you played**
-- **Small fish are the mini fight only.** The rhythm lane and the V switch are gone.
-- **Ramps.** Yellow wedges with an orange stripe pointing the way up. The first is off
-  to the left of the dock as you start. Hit one fast: cruising speed is one beat in the
-  air, a boost gets you two to four. You always come down exactly on a beat. In the air
-  you fly over rocks; islands and the shore still stop you.
-- **Tricks.** In the air, W, S, A or D on a beat: front flip, backflip, spin left, spin
-  right. The lit pips under the boat are the beats you can trick on; LAND is the beat
-  you come down on, and you must not press on it. Each trick plays a note of the chord.
-  Land clean and every trick is speed. Jump again straight away for a CHAIN. A press off
-  the beat, or on LAND, is a WIPEOUT: the boat spins and loses most of its speed.
-- **The lagoon.** A ring of logs west of the middle of the lake, with a ramp pointing in
-  from the east side. The wall stops boats; you have to jump it, and you need some boost
-  (too much and you fly right over). Inside lives the **Kickflipper**, a new monster
-  that only takes a fly cast from inside the wall. A ramp inside gets you back out.
+- **Four lures, all there from the start. 1, 2, 3, 4 picks one** any time you are not in
+  a fight. The one you have is shown top left and on the end of your line in its color.
+  It does not change what bites; it helps in the fight, small fish and big alike.
+  - **1 Fly: tough hook.** Misses cost half as much HOOK.
+  - **2 Popper: big circles.** Notes and hold rings are almost half as big again.
+  - **3 Spinner: tight swings.** Notes are about half as far apart.
+  - **4 Jig: slow-mo.** On the first beat of the fight the music drops to three quarters
+    speed (110 to about 82) and the whole fight plays slower. The music comes back up
+    on the next bar after.
+- **Fixed:** a fish could be "landed" without hitting anything, as long as the HOOK
+  never ran out. You now have to hit the NET note, or it gets away.
 
 **What to try (about 10 minutes)**
-1. Start, turn a little left, hit the first ramp at cruising speed. Then again with a
-   boost. Try a trick on each lit pip.
-2. Try to chain two clean jumps (the ramps across the middle of the lake help).
-3. Find the lagoon (west of the middle), jump in, catch the Kickflipper, jump out.
+1. "Test: fight a monster" with each lure in turn (pick it with 1 to 4 on the lake
+   first; it is remembered). Which ones feel like they help?
+2. The Jig especially: does the slow-down feel good, or like the game is lagging?
+3. A few small fish with the Spinner and the Popper.
 
 **The loop**
 - **W / S** throttle and reverse, **A / D** steer, **SHIFT** boosts (two kinds, **B** switches). The boat has weight.
@@ -39,6 +36,7 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - A ring closes on the fly: **CLICK on that beat** to set the hook.
 - Ordinary fish: a little fight of its own (same rules as the big ones), and it is in the boat.
 - **Ramps**: hit one fast to jump. **W S A D on a beat** in the air for tricks.
+- **1 2 3 4**: pick a lure. Each one helps in the fight a different way.
 - Rare fish and monsters: the camera goes overhead and it is the rhythm fight you know.
   The fish tows the boat while you play. Miss too much and it is gone.
 - W or S while the fly is out reels in and drives off.
@@ -75,6 +73,8 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
   in the air. `jump.maxBeats` (4). `jump.gravity` (500): higher is a flatter jump.
 - `jump.landKick` (45 per clean trick), `jump.chainBonus` (0.25), `jump.wipeout` (0.3).
 - Where the ramps and the lagoon are: `RAMPS` and `LAGOON` in `src/data/lake.ts`.
+- `lure.toughHook` (0.5), `lure.bigCircles` (1.45), `lure.tightSwings` (0.55),
+  `lure.slowmo` (0.75): how much each lure helps. The lures are `src/data/lures.ts`.
 - `quick.startBeats` (3): beats from the hook to the first note of a small fish.
 - `pond.recastExtra` (110) and `pond.maxLineFar` (340): how much farther a recast goes.
 - SLING: `boat.slingBase` (60) plus `boat.slingPer` (80) per beat wound, `boat.slingMax`
@@ -132,6 +132,12 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - The three rounds change how the fight looks and pulls, and make later phrases
   busier. They do not add a new thing to do. If the rounds should each have their own
   move, that is the next step (see QUESTIONS).
+- The Jig changes the actual tempo of the drum loop. With a real music file (only when
+  the game is served, not the double-click build), it would play the file slower,
+  which also lowers its pitch, like a tape slowing down.
+- A new sound plays when slow-mo kicks in (one quiet falling note). Unheard.
+- The Popper's big circles can overlap when two notes are close (stutters).
+- There is no downside to any lure. Picking one is about which help you want.
 - A four-beat jump on a full boost goes very high and the camera climbs with it. It is
   meant to be silly; `jump.gravity` flattens it.
 - Spins (A and D) only turn the boat round; they do not change the way it is flying.
@@ -246,4 +252,10 @@ Nothing.
 - 2026-11-30 Seventh pass (PLAN 7.1 to 7.4): lane removed; ramps, jumps that land on the
   beat, tricks, chains, wipeouts; the lagoon and the Kickflipper. `npm run verify` green:
   typecheck, 113 unit tests, single-file build, 6 browser tests.
+- 2026-11-30 Cameron: continue, to lures. All four from the start; lures help in the
+  fight (bigger circles, closer circles, slow-mo) and do not change what bites.
+- 2026-11-30 Eighth pass (PLAN 8.1 to 8.3): four lures (Fly tough hook, Popper big
+  circles, Spinner tight swings, Jig slow-mo with a real tempo change), and the net
+  must be hit to land a fish. `npm run verify` green: typecheck, 119 unit tests,
+  single-file build, 6 browser tests.
 

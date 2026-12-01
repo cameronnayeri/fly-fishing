@@ -36,6 +36,8 @@ export class Fight {
   private scale: number;
   /** How much bigger than the tuning's the notes are to hit (the lake fight uses bigger notes). */
   hitScale = 1;
+  /** How much of the usual HOOK a miss costs (a lure can make misses cheaper). */
+  lossScale = 1;
   private leaps: boolean[]; // per note: a run that ends with the fish jumping (let go at its end)
 
   constructor(
@@ -125,7 +127,7 @@ export class Fight {
     const H = TUNING.fight.hold;
     const net = n.kind === 'tap' && !!n.net;
     if (j === 'miss') {
-      this.hold -= H.tapMiss;
+      this.hold -= H.tapMiss * this.lossScale;
       this.bad(time);
       this.events.push({ kind: 'miss', at, net });
     } else {
@@ -156,7 +158,7 @@ export class Fight {
           const bad = held || !!s.pressedInWindow;
           s.result = bad ? 'miss' : 'perfect';
           if (bad) {
-            this.hold -= H.jumpMiss;
+            this.hold -= H.jumpMiss * this.lossScale;
             this.bad(time);
           } else this.good(time);
           this.events.push({ kind: bad ? 'jumpMiss' : 'jumpOk', at: { x: n.x, y: n.y } });
@@ -175,7 +177,7 @@ export class Fight {
             this.hold = Math.min(H.start, this.hold + H.tick);
             this.good(time);
           } else {
-            this.hold -= H.tickMiss;
+            this.hold -= H.tickMiss * this.lossScale;
             this.bad(time);
           }
           this.events.push({ kind: ok ? 'tick' : 'tickMiss', at: fish });
@@ -189,8 +191,11 @@ export class Fight {
       return;
     }
     if (this.done()) {
-      this.state = 'landed';
-      this.events.push({ kind: 'landed', at: this.fishAt(time) });
+      // It has to be netted: miss the net and it is gone, however much HOOK was left.
+      const net = this.notes.findIndex((n) => n.kind === 'tap' && !!n.net);
+      const netted = net < 0 || this.states[net].result !== 'miss';
+      this.state = netted ? 'landed' : 'escaped';
+      this.events.push({ kind: netted ? 'landed' : 'escaped', at: this.fishAt(time) });
     }
   }
 

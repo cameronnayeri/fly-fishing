@@ -69,7 +69,7 @@ Open questions, each with the reading I picked so the build could keep going.
 
 ## Parked ideas (Cameron's list, 2026-11-30)
 
-In progress: jumps and tricks (built, seventh pass), lures and day/night (next in PLAN).
+Built: jumps and tricks (seventh pass), lures (eighth pass). Next in PLAN: day and night.
 Still parked: unlockable zones, the frozen zone, the open world.
 
 Written down so they are not lost. Each needs a decision and a plan task before any
@@ -95,4 +95,10 @@ being that, which is the big piece of work in this list.
     asked for them. Sessions do not edit SPEC.md; say the word and the next one updates it.
 29. **Jumps are fixed ramps for now.** Jumping off any rock, or off waves, would let you
     trick anywhere. That is a bigger change to how the lake works.
+30. **The Fly's help, "tough hook", is mine.** You named three helps for four lures.
+    If the Fly should be the plain one with no help, or help some other way, say so.
+31. **Lures have no downside.** A trade-off (the Popper's big circles but a weaker
+    hook, say) would make choosing one a decision. Not added.
+32. **SPEC.md section 10 lists "gear" as out,** and lures are now in. Sessions do not
+    edit SPEC.md; say the word and the next one updates it.
 

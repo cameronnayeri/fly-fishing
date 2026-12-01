@@ -236,7 +236,8 @@ export class LakeWorld {
     this.boatShadow.visible = false;
     s.add(this.boatShadow);
 
-    this.fly = new THREE.Mesh(new THREE.SphereGeometry(2.2, 6, 5), flat(C.fly));
+    // The lure on the line. Its color changes with the lure picked.
+    this.fly = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), flat(C.fly));
     this.fly.visible = false;
     s.add(this.fly);
   }

@@ -64,6 +64,24 @@ describe('fight', () => {
     expect(play('medium', 3, 'perfect', 0.06).state).toBe('landed');
   });
 
+  it('a fish has to be netted: miss the net and it gets away, however much HOOK is left', () => {
+    const notes: Note[] = [
+      { kind: 'tap', beat: 0, x: 100, y: 100, n: 1 },
+      { kind: 'tap', beat: 2, x: 200, y: 100, net: true, n: 2 },
+    ];
+    const play = (hitNet: boolean) => {
+      const f = new Fight(notes, timing, 0, 0, 0, { x: 100, y: 100 });
+      f.press(beatTime(timing, 0), { x: 100, y: 100 });
+      if (hitNet) f.press(beatTime(timing, 2), { x: 200, y: 100 });
+      for (let t = 0; t < beatTime(timing, 4); t += 1 / 120) f.tick(t, { x: 0, y: 0 }, false);
+      return f;
+    };
+    expect(play(true).state).toBe('landed');
+    const missed = play(false);
+    expect(missed.hold).toBeGreaterThan(0);
+    expect(missed.state).toBe('escaped');
+  });
+
   it('a run into a jump: hold along it, let go as the fish leaps', () => {
     const path = [
       { x: 300, y: 200 },

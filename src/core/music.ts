@@ -31,6 +31,15 @@ export function dueSteps(t: Timing, nextIndex: number, to: number, stepsPerBeat 
   return out;
 }
 
+/**
+ * A new timing at `bpm` that agrees with `t` on when beat `atBeat` falls, so the beat
+ * count carries straight on through a change of tempo. Pure.
+ */
+export function retime(t: Timing, atBeat: number, bpm: number): Timing {
+  const at = t.beat0 + (atBeat * 60) / t.bpm;
+  return { bpm, beat0: at - (atBeat * 60) / bpm };
+}
+
 // Four bars: Am, F, C, G. Bass roots and the three chord tones the pluck plays.
 const BASS = [110, 87.31, 130.81, 98];
 const ARP = [
@@ -50,6 +59,11 @@ class Music {
   private timer = 0;
   private fileTrack: { data: TrackData; buffer: AudioBuffer } | null = null;
   private fileNode: AudioBufferSourceNode | null = null;
+  private pending: { step: number; timing: Timing } | null = null; // a change of tempo waiting for its beat
+  private sched: Timing = { bpm: TUNING.music.bpm, beat0: 0 }; // what the scheduler is using (it runs a little ahead)
+  private switchAt: { time: number; timing: Timing } | null = null; // when `timing` itself changes over
+  private baseBpm: number = TUNING.music.bpm; // the track's own tempo
+
 
   /** Tries to load public/music/track.json + its audio. Silent if missing. */
   async tryLoadTrack(): Promise<void> {
@@ -84,11 +98,19 @@ class Music {
       node.start(startAt);
       this.fileNode = node;
       this.source = 'file';
+      this.baseBpm = data.bpm;
+      this.pending = null;
+      this.switchAt = null;
       this.timing = { bpm: data.bpm, beat0: startAt + data.firstBeat };
+      this.sched = this.timing;
       return;
     }
     this.source = 'drums';
+    this.baseBpm = TUNING.music.bpm;
+    this.pending = null;
+    this.switchAt = null;
     this.timing = { bpm: TUNING.music.bpm, beat0: startAt };
+    this.sched = this.timing;
     this.nextStep = 0;
     this.pump();
     // Keep scheduling even when animation frames slow down (background tab).
@@ -108,15 +130,73 @@ class Music {
     this.fileNode?.stop();
     this.fileNode = null;
     this.gain = null;
+    this.pending = null;
+    this.switchAt = null;
   }
 
-  /** Schedules drum hits that fall inside the lookahead window. */
+  /**
+   * Plays at `factor` of the track's own tempo from beat `atBeat` on (1 is normal). The
+   * beat count carries straight on. Returns the timing that will apply from that beat,
+   * so things that start then (a fight) can be built on it. `atBeat` must be far enough
+   * ahead that it has not been scheduled yet; if not, the next beat that is will do.
+   */
+  setTempo(factor: number, atBeat: number): Timing {
+    const bpm = this.baseBpm * factor;
+    if (!this.playing) return this.timing;
+    const base = this.switchAt ? this.switchAt.timing : this.sched;
+    const soonest = Math.ceil(((audio().currentTime + TUNING.music.lookahead + 0.05 - base.beat0) * base.bpm) / 60);
+    const beat = Math.max(Math.ceil(atBeat), soonest, Math.ceil(this.nextStep / 2));
+    if (Math.abs(bpm - base.bpm) < 1e-6 && !this.pending) return base;
+    const timing = retime(base, beat, bpm);
+    if (this.source === 'file' && this.fileNode) {
+      // A real track can only be slowed by playing it slower, which also lowers it. A tape slow-down.
+      this.fileNode.playbackRate.setValueAtTime(factor, timing.beat0 + (beat * 60) / bpm);
+    }
+    this.pending = { step: beat * 2, timing };
+    return timing;
+  }
+
+  /** The tempo factor in force now (1 is the track's own). */
+  tempoFactor(): number {
+    return this.timing.bpm / this.baseBpm;
+  }
+
+  /** The track's own tempo. */
+  baseTempo(): number {
+    return this.baseBpm;
+  }
+
+  /** Schedules drum hits that fall inside the lookahead window, and makes a waiting tempo change when its beat comes. */
   pump(): void {
-    if (!this.playing || this.source !== 'drums' || !this.gain) return;
-    const until = audio().currentTime + TUNING.music.lookahead;
-    for (const { index, time } of dueSteps(this.timing, this.nextStep, until)) {
-      this.hit(index, time);
-      this.nextStep = index + 1;
+    if (!this.playing || !this.gain) return;
+    const now = audio().currentTime;
+    // The timing everything is judged by changes over at the moment the music does.
+    if (this.switchAt && now >= this.switchAt.time) {
+      this.timing = this.switchAt.timing;
+      this.switchAt = null;
+    }
+    const until = now + TUNING.music.lookahead;
+    const takePending = (): void => {
+      const p = this.pending!;
+      this.sched = p.timing;
+      this.switchAt = { time: p.timing.beat0 + (p.step / 2) * (60 / p.timing.bpm), timing: p.timing };
+      this.pending = null;
+    };
+    if (this.source !== 'drums') {
+      if (this.pending && until >= this.pending.timing.beat0 + (this.pending.step / 2) * (60 / this.pending.timing.bpm)) takePending();
+      return;
+    }
+    for (;;) {
+      const stop = this.pending ? Math.min(until, this.sched.beat0 + (this.pending.step / 2) * (60 / this.sched.bpm)) : until;
+      for (const { index, time } of dueSteps(this.sched, this.nextStep, stop)) {
+        this.hit(index, time);
+        this.nextStep = index + 1;
+      }
+      if (this.pending && this.nextStep >= this.pending.step) {
+        takePending();
+        continue;
+      }
+      break;
     }
   }
 

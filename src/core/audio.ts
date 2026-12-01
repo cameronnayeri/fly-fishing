@@ -168,6 +168,8 @@ export const sfx = {
     const t = Math.max(now(), at);
     for (const f of freqs) tone(f, t, 0.24, vol, 'triangle');
   },
+  /** Slow-mo kicking in: one quiet note falling away. */
+  slowmo: () => tone(660, now(), 0.6, 0.05, 'triangle', undefined, 165),
   /** The boost going off: a thump and a rush of water. No pitch, so it sits under the chord. */
   rush: () => {
     kick(now(), 0.5);

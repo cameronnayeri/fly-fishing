@@ -201,6 +201,13 @@ export const TUNING = {
     wipeout: 0.3, // what is left of your speed after a sloppy landing
   },
 
+  lure: {
+    toughHook: 0.5, // FLY: misses cost this much of the usual HOOK
+    bigCircles: 1.45, // POPPER: notes and hold rings this many times bigger
+    tightSwings: 0.55, // SPINNER: notes this much of the usual distance apart
+    slowmo: 0.75, // JIG: fights play at this fraction of the tempo (0.75 of 110 is about 82)
+  },
+
   quick: {
     miniBeats: 8, // how long an ordinary fish's little fight is (a big one gets a bar more, with a jump)
     miniSpeed: 300, // how far apart its notes may be (px per second). Gentler than the big fights

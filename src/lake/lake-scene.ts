@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { TUNING, type Judgement } from '../tuning';
 import { now, sfx } from '../core/audio';
-import { beatAt, beatTime, judge, nearestBeat, nextBeatOnGrid, windowScale } from '../core/clock';
+import { beatAt, beatTime, judge, nearestBeat, nextBeatOnGrid, windowScale, type Timing } from '../core/clock';
 import { COLORS } from '../core/colors';
 import { circle, cursor, line, panel, rect, text, textBigC, textC, textR, type Ctx } from '../core/draw';
 import { fx } from '../core/fx';
@@ -24,6 +24,7 @@ import { H, W } from '../core/screen';
 import { BOAT_CLEAR, FIELD, inLagoon, inLake, MINI_FIELD, NET, RAMPS, ROCKS, SPOTS, START } from '../data/lake';
 import { noteStart } from '../fight/patterns';
 import { POND, POND_ORDER, TRICKS, type PondSpecies } from '../data/pond';
+import { LURES, lureByKey, type Lure } from '../data/lures';
 import { Fight } from '../fight/fight';
 import { drawFight } from '../fight/fight-view';
 import { generatePattern } from '../fight/patterns';
@@ -87,6 +88,7 @@ export class LakeScene implements Scene {
     'W / S  throttle and reverse',
     'Ramps: hit one fast to jump. More speed, more beats in the air',
     'In the air: W S A D on a beat for a trick. Land clean for speed',
+    '1 2 3 4  pick a lure (each helps in the fight)',
     'SHIFT  boost, two kinds (B switches):',
     '  TRIPLE: tap, tap, BOOST on three beats, rest one, repeat',
     '  SLING: hold to wind up, let go on a beat to launch',
@@ -126,6 +128,7 @@ export class LakeScene implements Scene {
   private sling = new SlingBoost(music.timing, 0);
   private boostMode: BoostMode = B.boostMode;
   private windTick = -1;
+  private lure: Lure = LURES[0];
   // jumps
   private jump: Jump | null = null;
   private airY = 0; // how high the boat is off the water in a jump
@@ -263,6 +266,12 @@ export class LakeScene implements Scene {
       // no storage: the default from tuning stands
     }
     if (params.boost === 'triple' || params.boost === 'sling') this.boostMode = params.boost;
+    try {
+      this.lure = lureByKey(window.localStorage.getItem('pond.lure'));
+    } catch {
+      this.lure = LURES[0];
+    }
+    if (params.lure) this.lure = lureByKey(params.lure);
     this.toast = null;
     this.quickStreak = 0;
     this.hopY = 0;
@@ -376,6 +385,23 @@ export class LakeScene implements Scene {
     const events = input.drain();
     this.events = events;
     const presses = events.filter((p) => p.type === 'down');
+    // 1 to 4 picks a lure, any time you are not in a fight.
+    if (this.mode === 'drive' || this.mode === 'fish' || this.mode === 'cast') {
+      for (const p of presses) {
+        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(p.key);
+        if (i < 0 || LURES[i] === this.lure) continue;
+        this.lure = LURES[i];
+        try {
+          window.localStorage.setItem('pond.lure', this.lure.key);
+        } catch {
+          // no storage: it lasts until you leave
+        }
+        sfx.click();
+        const at = this.headPos();
+        fx.word(at.x, at.y - 14, this.lure.name.toUpperCase(), this.lure.color, { big: true, dur: 0.6 });
+        this.say(`${this.lure.name}: ${this.lure.help}.`, t, 2.5);
+      }
+    }
 
     this.updateAim();
     this.updateFishes(t, dt);
@@ -1016,7 +1042,7 @@ export class LakeScene implements Scene {
     const notes = generatePattern({
       species: sp.key,
       size: 'small',
-      bpm: music.timing.bpm,
+      bpm: music.baseTempo(),
       seed: Math.floor(this.rand() * 1e9),
       start,
       water: MINI_FIELD,
@@ -1025,12 +1051,12 @@ export class LakeScene implements Scene {
       // A big one gets a bar more, and jumps at the end of it.
       cfg: { beats: TUNING.quick.miniBeats + (big ? 4 : 0), jumps: big ? 1 : 0, phrases: sp.mini ?? { q4: 1 } },
       avoid: { x: net.x, y: net.y, r: 22 },
-      maxSpeed: TUNING.quick.miniSpeed,
-      swing: { axis: net.x, min: 60, maxY },
+      maxSpeed: TUNING.quick.miniSpeed * this.lure.swing,
+      swing: { axis: net.x, min: 60 * this.lure.swing, maxY },
       noOpen: true,
     });
-    this.fight = new Fight(notes, music.timing, first, GRADE, save.offset, noteStart(notes[0]));
-    this.fight.hitScale = TUNING.pond.noteScale;
+    this.fight = new Fight(notes, this.lureTiming(first), first, GRADE, save.offset, noteStart(notes[0]));
+    this.applyLure(this.fight, t);
     this.net = net;
     this.flyPos = null;
     this.mode = 'mini';
@@ -1093,6 +1119,31 @@ export class LakeScene implements Scene {
     }
   }
 
+  /**
+   * The timing a fight starting on `beat` runs on. With the Jig the music slows down on
+   * that very beat, and the fight is built on the slow timing; otherwise it is the music's.
+   */
+  private lureTiming(beat: number): Timing {
+    if (this.lure.tempo === 1) return music.timing;
+    return music.setTempo(this.lure.tempo, beat);
+  }
+
+  /** What the lure does to a fight that is starting. */
+  private applyLure(fight: Fight, t: number): void {
+    fight.hitScale = TUNING.pond.noteScale * this.lure.noteScale;
+    fight.lossScale = this.lure.hookLoss;
+    if (this.lure.tempo !== 1) {
+      sfx.slowmo();
+      this.big('SLOW-MO', t);
+    }
+  }
+
+  /** After a fight the music goes back to its own tempo, on the next bar. */
+  private endSlowmo(): void {
+    if (Math.abs(music.tempoFactor() - 1) < 1e-6 && this.lure.tempo === 1) return;
+    music.setTempo(1, Math.ceil(this.beatNow / 4) * 4);
+  }
+
   /** For the menu's small-fish test: a random ordinary fish, already on the hook. */
   private startSmallOnly(t: number): void {
     const kinds = POND_ORDER.filter((k) => !POND[k].fight);
@@ -1118,6 +1169,7 @@ export class LakeScene implements Scene {
   private loseHooked(t: number): void {
     const h = this.hooked;
     if (!h) return;
+    this.endSlowmo();
     this.world.scene.remove(h.model.group);
     h.fish.state = 'gone';
     h.fish.respawnAt = t + TUNING.pond.respawn;
@@ -1204,12 +1256,12 @@ export class LakeScene implements Scene {
       cfg: h.sp.fight!,
       avoid: { x: NET.x, y: NET.y, r: BOAT_CLEAR },
       // Big swings left, right and forward. Only the net brings it back to the boat.
-      maxSpeed: TUNING.pond.swingSpeed,
-      swing: { axis: NET.x, min: TUNING.pond.swingMin, maxY: NET.y - 50 },
+      maxSpeed: TUNING.pond.swingSpeed * this.lure.swing,
+      swing: { axis: NET.x, min: TUNING.pond.swingMin * this.lure.swing, maxY: NET.y - 50 },
       escalate: true,
     });
-    this.fight = new Fight(notes, music.timing, startBeat, GRADE, save.offset, noteStart(notes[0]));
-    this.fight.hitScale = TUNING.pond.noteScale;
+    this.fight = new Fight(notes, this.lureTiming(startBeat), startBeat, GRADE, save.offset, noteStart(notes[0]));
+    this.applyLure(this.fight, t);
     this.boat.vel = { x: forward(this.boat).x * this.boat.speed, y: forward(this.boat).y * this.boat.speed };
     this.jumped.clear();
     this.tugged.clear();
@@ -1427,6 +1479,7 @@ export class LakeScene implements Scene {
 
   /** The catch leaves the water and lands in the boat. */
   private startFling(t: number, accuracy: number, combo: number, quick: boolean): void {
+    this.endSlowmo();
     const h = this.hooked!;
     const fresh = !pond.catches.some((c) => c.species === h.sp.key);
     pond.catches.push({ species: h.sp.key, cm: h.cm, accuracy, combo, at: Date.now() });
@@ -1656,6 +1709,7 @@ export class LakeScene implements Scene {
 
     // The fly.
     w.fly.visible = !!this.flyPos;
+    (w.fly.material as THREE.MeshBasicMaterial).color.set(this.lure.color);
     if (this.flyPos) w.fly.position.set(this.flyPos.x, 0.8, this.flyPos.y);
 
     // The hooked creature.
@@ -1880,11 +1934,16 @@ export class LakeScene implements Scene {
       circle(c, s.x, s.y, 8 + left * 40, COLORS.accent);
       textC(c, 'CLICK', s.x, s.y - 22 - Math.round(left * 40), COLORS.accent);
     }
+    if ((this.mode === 'mini' || this.mode === 'fight') && this.fight) {
+      // Which lure is helping.
+      rect(c, 6, 7, 5, 5, this.lure.color);
+      text(c, this.lure.name.toUpperCase(), 14, 6, COLORS.dim);
+    }
     if (this.mode === 'mini' && this.fight && this.hooked) {
       // Only the notes and the meter: the same things a big fight shows, and nothing else.
       const held = input.isDown(...HIT_KEYS);
-      const following = held && dist({ x: input.x, y: input.y }, this.fight.fishAt(t)) <= F.followRadius * TUNING.pond.noteScale;
-      drawFight(c, this.fight, t, { size: 'small', held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale });
+      const following = held && dist({ x: input.x, y: input.y }, this.fight.fishAt(t)) <= F.followRadius * TUNING.pond.noteScale * this.lure.noteScale;
+      drawFight(c, this.fight, t, { size: 'small', held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale * this.lure.noteScale });
     }
     if (this.mode === 'fight' && this.fight && this.hooked) {
       const fight = this.fight;
@@ -1917,8 +1976,8 @@ export class LakeScene implements Scene {
       }
       const held = input.isDown(...HIT_KEYS);
       const fishAt = fight.fishAt(t);
-      const following = held && dist({ x: input.x, y: input.y }, fishAt) <= F.followRadius * TUNING.pond.noteScale;
-      drawFight(c, fight, t, { size: this.hooked.sp.tier, held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale });
+      const following = held && dist({ x: input.x, y: input.y }, fishAt) <= F.followRadius * TUNING.pond.noteScale * this.lure.noteScale;
+      drawFight(c, fight, t, { size: this.hooked.sp.tier, held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale * this.lure.noteScale });
       // What is it? You find out as you win it.
       const caught = fight.caught();
       const sp = this.hooked.sp;
@@ -1961,6 +2020,9 @@ export class LakeScene implements Scene {
     if (this.mode !== 'fight' && this.mode !== 'card') {
       const seen = Object.keys(tally(pond.catches)).length;
       text(c, `LOG ${seen} / ${POND_ORDER.length}`, 6, 6, COLORS.text);
+      rect(c, 6, 18, 5, 5, this.lure.color);
+      text(c, `${this.lure.name.toUpperCase()}  ${this.lure.help}`, 14, 17, COLORS.text);
+      text(c, '1 2 3 4: lures', 14, 26, COLORS.dim);
       if (this.mode === 'drive') {
         // The boost. PULSE shows the chain and a ring that closes on each beat; SLING shows the wind-up.
         const ph = this.beatNow - Math.floor(this.beatNow);
@@ -2156,6 +2218,11 @@ export class LakeScene implements Scene {
       fight: this.fight ? { state: this.fight.state, hold: this.fight.hold, accuracy: this.fight.accuracy(), notes: this.fight.notes.length, combo: this.fight.maxCombo } : null,
       card: this.card ? { landed: this.card.landed, species: this.card.sp.key, quick: this.card.quick, accuracy: this.card.accuracy } : null,
       caught: pond.catches.length,
+      lure: this.lure.key,
+      bpm: music.timing.bpm,
+      fightBpm: this.fight?.timing.bpm ?? null,
+      hitScale: this.fight?.hitScale ?? null,
+      lossScale: this.fight?.lossScale ?? null,
       air: this.airY,
       maxAir: this.maxAir,
       jumps: this.jumps,
