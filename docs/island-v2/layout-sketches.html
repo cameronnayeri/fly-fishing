@@ -1,0 +1,367 @@
+<title>Island Layout Sketches</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* Layout: a comparison sheet. A key of the eight areas on top, then four cards side by side,
+   each with a map from above and a strip showing how high the route climbs. */
+:root {
+  --bg: #eef1ee; --panel: #ffffff; --ink: #1d2622; --muted: #5d6b64; --line: #d3dbd6; --accent: #2f7d6a;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #121715; --panel: #1b2220; --ink: #e4ebe7; --muted: #93a39b; --line: #2e3935; --accent: #4fb39a; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #121715; --panel: #1b2220; --ink: #e4ebe7; --muted: #93a39b; --line: #2e3935; --accent: #4fb39a; color-scheme: dark; }
+
+body { background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.45; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 18px 32px; }
+h1 { font: 700 1.5rem var(--display); margin: 0 0 4px; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 70ch; margin: 0 0 14px; font-size: 0.92rem; }
+.key { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 14px; margin: 0 0 18px; padding: 0; list-style: none; font-size: 0.82rem; }
+.key li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.key .sw { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 0.72rem var(--display); color: #fff; align-self: center; border: 1px solid rgba(0, 0, 0, 0.25); }
+.key b { font-weight: 600; }
+.key span.d { color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.card h2 { font: 700 1.1rem var(--display); margin: 0; }
+.card h2 small { font: 600 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 2px; }
+.card p { margin: 0; font-size: 0.86rem; }
+.card svg { display: block; width: 100%; height: auto; border-radius: 6px; }
+.cap { font: 600 0.68rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+.card ul { margin: 0; padding-left: 1.1em; font-size: 0.84rem; display: flex; flex-direction: column; gap: 3px; }
+.card li b { font-weight: 600; }
+.legend2 { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.78rem; color: var(--muted); margin: 0 0 14px; }
+.legend2 svg { width: 44px; height: 10px; vertical-align: middle; margin-right: 4px; }
+.mix { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 22px; display: flex; flex-direction: column; gap: 12px; }
+.mix .views { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; align-items: start; }
+.mix .views > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.mix svg { display: block; width: 100%; height: auto; border-radius: 6px; }
+.mix .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 28px; }
+.mix h3 { font: 700 0.8rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin: 0 0 4px; }
+.mix ul { margin: 0; padding-left: 1.1em; font-size: 0.88rem; display: flex; flex-direction: column; gap: 4px; }
+.mix li b { font-weight: 600; }
+details { margin-top: 6px; }
+summary { cursor: pointer; font: 700 1rem var(--display); padding: 6px 0; }
+h2.sub { font: 700 1.15rem var(--display); margin: 0; }
+</style>
+
+<h1>Crescent Mountain: the mix of A and C</h1>
+<p class="lede">One giant mountain, as in A, wrapped round a sheltered bay where you start, as in C. The areas sit at different heights all over it, and there are several ways up, so the climb wanders up and down instead of going round in steps.</p>
+<ul class="key" id="key"></ul>
+<div class="legend2">
+  <span><svg viewBox="0 0 44 10"><line x1="2" y1="5" x2="40" y2="5" stroke="#111" stroke-width="5" stroke-linecap="round"/><line x1="2" y1="5" x2="40" y2="5" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>a way on (most go both ways)</span>
+  <span><svg viewBox="0 0 44 10"><line x1="2" y1="5" x2="40" y2="5" stroke="#38e0c8" stroke-width="2.5" stroke-dasharray="1 5" stroke-linecap="round"/></svg>cave, inside the mountain</span>
+  <span><svg viewBox="0 0 44 10"><line x1="2" y1="5" x2="40" y2="5" stroke="#ffe24a" stroke-width="2.5" stroke-dasharray="5 4" stroke-linecap="round"/></svg>one-way shortcut</span>
+  <span><svg viewBox="0 0 44 10"><line x1="2" y1="5" x2="40" y2="5" stroke="#f59ac0" stroke-width="2.5" stroke-dasharray="2 4" stroke-linecap="round"/></svg>ramp jump to the Sky Island</span>
+</div>
+<section class="mix">
+  <div class="views">
+    <div><div class="cap">From above (the numbers are heights)</div><div id="mixMap"></div></div>
+    <div><div class="cap">From the sea, looking north at the bay</div><div id="mixSide"></div></div>
+  </div>
+  <div class="cols">
+    <div>
+      <h3>How you move through it</h3>
+      <ul>
+        <li><b>Two ways up from the cove.</b> West through Red Canyon into the dark, or east up the terraces of Blue Falls.</li>
+        <li><b>The dark way splits inside the mountain.</b> A cave shaft climbs to Valley Town. A back cave drops down to the sunken Frog Swamp.</li>
+        <li><b>Out of the swamp:</b> a frog geyser blasts you up onto the mountain's shoulder, or a river leads round to the town.</li>
+        <li><b>Valley Town is where the ways meet.</b> From there the river winds up the peak to the ramp.</li>
+        <li><b>The Sky Island floats over the bay you started in.</b> Fall off it, or ride the great waterfall down the mountain's face, and you are home.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What it takes from each</h3>
+      <ul>
+        <li><b>From A:</b> one huge peak that is always in view, with the river winding up it.</li>
+        <li><b>From C:</b> the start bay in the mountain's arms, the goal hanging overhead, and drops that bring you home.</li>
+        <li><b>New:</b> heights go up and down along the way (0, 35, 45, down to 25, then 65, 115, 140), and no two trips up need to be the same.</li>
+        <li><b>Still to decide:</b> which ways are open from the start and which need something first (a boost streak, a lure, a key fish).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+<details>
+<summary>The four earlier layouts</summary>
+<div class="cards" id="cards"></div>
+</details>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#fff" stroke="#111" stroke-width="1"/></marker>
+  <marker id="ay" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ffe24a"/></marker>
+  <marker id="ap" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#f59ac0"/></marker>
+</defs></svg>
+
+<script>
+(() => {
+  const SEA = '#2c5878', CLIFF = '#b7b2a3';
+  // The eight areas, in the order you would play them.
+  const Z = {
+    cove:   { n: 1, name: 'Turquoise Cove', c: '#3fd0c9', d: 'Start. White cliffs, sand, an arch islet.' },
+    canyon: { n: 2, name: 'Red Canyon', c: '#d9653b', d: 'Orange rock walls, green river, big falls.' },
+    gorge:  { n: 3, name: 'Glow Gorge', c: '#1d2f5e', d: 'Dark jungle gorge and caves, glowing water.' },
+    swamp:  { n: 4, name: 'Frog Swamp', c: '#2f5d4a', d: 'Murky and misty, frog-statue waterfalls.' },
+    town:   { n: 5, name: 'Valley Town', c: '#6cc04a', d: 'Bright meadows, a blue lake, red roofs.' },
+    falls:  { n: 6, name: 'Blue Falls', c: '#7f93d8', d: 'Blue-grey rock tiers, yellow trees, falls everywhere.' },
+    peak:   { n: 7, name: 'The Mountain', c: '#e3d3b0', d: 'Huge tilted peak with an arch. The river runs up it.' },
+    sky:    { n: 8, name: 'Sky Island', c: '#f59ac0', d: 'Floating. A ramp at the summit launches you to it.' },
+  };
+  const ORDER = ['cove', 'canyon', 'gorge', 'swamp', 'town', 'falls', 'peak', 'sky'];
+  document.getElementById('key').innerHTML = ORDER.map((k) => `<li><span class="sw" style="background:${Z[k].c};color:${k === 'peak' || k === 'cove' || k === 'sky' ? '#111' : '#fff'}">${Z[k].n}</span><span><b>${Z[k].name}.</b> <span class="d">${Z[k].d}</span></span></li>`).join('');
+
+  const rad = (d) => (d * Math.PI) / 180;
+  const pt = (cx, cy, r, a) => [cx + r * Math.cos(rad(a)), cy + r * Math.sin(rad(a))];
+  // A piece of a ring. Angles in degrees, clockwise from east (90 = south).
+  const sector = (cx, cy, r0, r1, a0, a1) => {
+    const big = a1 - a0 > 180 ? 1 : 0;
+    const [x0, y0] = pt(cx, cy, r1, a0), [x1, y1] = pt(cx, cy, r1, a1), [x2, y2] = pt(cx, cy, r0, a1), [x3, y3] = pt(cx, cy, r0, a0);
+    return { d: `M${x0},${y0}A${r1},${r1} 0 ${big} 1 ${x1},${y1}L${x2},${y2}A${r0},${r0} 0 ${big} 0 ${x3},${y3}Z`, at: pt(cx, cy, (r0 + r1) / 2, (a0 + a1) / 2), inn: pt(cx, cy, (r0 + r1) / 2, a0), out: pt(cx, cy, (r0 + r1) / 2, a1) };
+  };
+  const ell = (cx, cy, rx, ry) => ({ d: `M${cx - rx},${cy}a${rx},${ry} 0 1 0 ${rx * 2},0a${rx},${ry} 0 1 0 ${-rx * 2},0Z`, at: [cx, cy] });
+  const poly = (pts, at) => ({ d: 'M' + pts.map((p) => p.join(',')).join('L') + 'Z', at });
+
+  const C = [200, 205];
+  const LAYOUTS = [
+    {
+      tag: 'A', name: 'The Corkscrew',
+      pitch: 'One giant mountain. Every area is a shelf cut into its side, and the river winds round and up to the top.',
+      base: `<circle cx="200" cy="205" r="194" fill="${CLIFF}" stroke="#e9dfc0" stroke-width="3"/>`,
+      zones: {
+        cove: { ...sector(...C, 150, 192, 48, 132), h: 0 },
+        canyon: { ...sector(...C, 124, 168, 132, 215), h: 15 },
+        gorge: { ...sector(...C, 104, 146, 215, 300), h: 30 },
+        swamp: { ...sector(...C, 86, 128, 300, 380), h: 42 },
+        town: { ...sector(...C, 66, 110, 20, 125), h: 62 },
+        falls: { ...sector(...C, 44, 84, 125, 235), h: 86 },
+        peak: { ...ell(200, 205, 40, 40), h: 116 },
+        sky: { ...ell(322, 74, 32, 20), h: 140 },
+      },
+      shortcuts: [[pt(...C, 80, 88), pt(...C, 152, 88)], [pt(...C, 56, 178), pt(...C, 126, 178)]],
+      notes: ['<b>Height:</b> the most of the four. The summit is in view from everywhere.', '<b>Shortcuts:</b> waterfalls that drop you to the shelf below (one way).', '<b>Watch out:</b> every area is a curved strip, so each is narrow.'],
+    },
+    {
+      tag: 'B', name: 'The Staircase',
+      pitch: 'A long wedge tipped up from the cove to a sheer prow, like your mountain picture. Each area is a giant step.',
+      base: `<path d="M118,396L310,396L332,300L328,205L312,140L292,88L258,46L206,40L162,84L140,140L96,160L44,205L48,250L78,268L84,345Z" fill="${CLIFF}" stroke="#e9dfc0" stroke-width="3"/>`,
+      zones: {
+        cove: { ...poly([[130, 392], [305, 392], [318, 338], [122, 338]], [222, 366]), h: 0 },
+        canyon: { ...poly([[152, 336], [318, 336], [325, 287], [152, 287]], [240, 312]), h: 15 },
+        gorge: { ...poly([[92, 338], [148, 338], [148, 266], [86, 266]], [118, 302]), h: 9 },
+        swamp: { ...ell(94, 214, 44, 42), h: 5 },
+        town: { ...poly([[142, 285], [325, 285], [322, 217], [142, 217]], [236, 251]), h: 42 },
+        falls: { ...poly([[142, 215], [322, 215], [308, 152], [150, 152]], [232, 184]), h: 68 },
+        peak: { ...poly([[150, 150], [308, 150], [290, 95], [255, 55], [210, 50], [170, 90]], [228, 104]), h: 116 },
+        sky: { ...ell(330, 44, 32, 20), h: 140 },
+      },
+      shortcuts: [[[340, 120], [346, 356]], [[300, 240], [300, 318]]],
+      notes: ['<b>Height:</b> a cliff between every step. The dark areas duck down under the steps, then climb back out.', '<b>Shortcuts:</b> jump off any step to the one below, plus one long dive down the east face.', '<b>Watch out:</b> the most linear. Least room to wander.'],
+    },
+    {
+      tag: 'C', name: 'The Horseshoe',
+      pitch: 'You start in a lagoon in the middle. The land rises round it in a horseshoe until the top hangs over where you began.',
+      base: `<circle cx="200" cy="205" r="176" fill="${CLIFF}" stroke="#e9dfc0" stroke-width="3"/><path d="${sector(...C, 0, 200, 70, 110).d}" fill="${SEA}"/><path d="${sector(...C, 40, 200, 76, 104).d}" fill="${Z.cove.c}"/>`,
+      zones: {
+        cove: { ...ell(200, 205, 62, 62), at: [200, 246], h: 0 },
+        canyon: { ...sector(...C, 72, 150, 112, 165), h: 15 },
+        gorge: { ...sector(...C, 72, 152, 165, 212), h: 30 },
+        swamp: { ...sector(...C, 72, 156, 212, 258), h: 42 },
+        town: { ...sector(...C, 72, 160, 258, 305), h: 62 },
+        falls: { ...sector(...C, 72, 166, 305, 352), h: 86 },
+        peak: { ...sector(...C, 72, 174, 352, 428), h: 116 },
+        sky: { ...ell(200, 186, 32, 19), h: 140 },
+      },
+      shortcuts: [[pt(...C, 100, 281), pt(...C, 50, 281)], [pt(...C, 100, 328), pt(...C, 50, 328)], [pt(...C, 100, 235), pt(...C, 50, 235)]],
+      notes: ['<b>Height:</b> the Sky Island floats right over the start, so you see the goal from the first minute.', '<b>Shortcuts:</b> every waterfall on the inner wall drops you home into the lagoon.', '<b>Watch out:</b> home is always close, so areas feel less far apart.'],
+    },
+    {
+      tag: 'D', name: 'High Road, Low Road',
+      pitch: 'Cove, canyon, then the Valley Town as a hub. A bright road climbs to the mountain and a dark road sinks to the swamp.',
+      halo: true,
+      zones: {
+        cove: { ...ell(200, 350, 72, 34), h: 0 },
+        canyon: { ...ell(200, 282, 28, 46), h: 15 },
+        gorge: { ...ell(112, 208, 42, 30), h: 24 },
+        swamp: { ...ell(82, 124, 52, 44), h: 8 },
+        town: { ...ell(200, 204, 60, 42), h: 42 },
+        falls: { ...ell(296, 176, 46, 36), h: 68 },
+        peak: { ...ell(300, 92, 58, 46), h: 116 },
+        sky: { ...ell(186, 52, 32, 19), h: 140 },
+      },
+      route: ['cove', 'canyon', 'town', 'falls', 'peak', 'sky'],
+      branch: ['town', 'gorge', 'swamp'],
+      profile: ['cove', 'canyon', 'town', 'falls', 'peak', 'sky', null, 'gorge', 'swamp'],
+      shortcuts: [[[118, 106], [252, 84]], [[322, 206], [262, 340]]],
+      notes: ['<b>Height:</b> the biggest contrast. A bright high country and a sunken dark one.', '<b>Shortcuts:</b> a frog geyser in the swamp blasts you up to the back of the mountain. A cliff drop from Blue Falls to the cove.', '<b>Watch out:</b> the least linear. There is a choice at the town.'],
+    },
+  ];
+
+  const seg = (a, b, cut) => { // a line from a to b, stopping `cut` short of b
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [a, [b[0] - ((b[0] - a[0]) / d) * cut, b[1] - ((b[1] - a[1]) / d) * cut]];
+  };
+  const line = (a, b, attrs) => `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" ${attrs}/>`;
+
+  function mapSvg(L) {
+    let s = `<svg viewBox="0 0 400 410" role="img" aria-label="${L.name}, seen from above"><rect width="400" height="410" fill="${SEA}"/>`;
+    s += L.base || '';
+    const keys = ORDER.filter((k) => L.zones[k]);
+    if (L.halo) for (const k of keys) if (k !== 'sky') s += `<path d="${L.zones[k].d}" fill="${CLIFF}" stroke="${CLIFF}" stroke-width="22" stroke-linejoin="round"/>`;
+    for (const k of keys) {
+      const z = L.zones[k];
+      if (k === 'sky') s += `<ellipse cx="${z.at[0] + 8}" cy="${z.at[1] + 16}" rx="26" ry="12" fill="rgba(0,0,0,0.25)"/>`;
+      s += `<path d="${z.d}" fill="${Z[k].c}" stroke="rgba(0,0,0,0.35)" stroke-width="1.2"/>`;
+    }
+    const run = (ks, style) => {
+      for (let i = 0; i < ks.length - 1; i++) {
+        const A = L.zones[ks[i]], B = L.zones[ks[i + 1]];
+        if (ks[i + 1] === 'sky') { const [a, b] = seg(A.at, B.at, 13); s += line(a, b, 'stroke="#f59ac0" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#ap)"'); continue; }
+        // ring pieces are joined where they touch, so the route follows the curve
+        const pts = [A.at, ...(A.out ? [A.out] : []), ...(B.inn ? [B.inn] : []), B.at];
+        pts[pts.length - 1] = seg(pts[pts.length - 2], B.at, 13)[1];
+        const d = pts.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
+        s += `<polyline points="${d}" fill="none" stroke="#111" stroke-width="${style === 'thin' ? 4 : 5.5}" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${d}" fill="none" stroke="#fff" stroke-width="${style === 'thin' ? 2 : 3}" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ah)"/>`;
+      }
+    };
+    run(L.route || ORDER);
+    if (L.branch) run(L.branch, 'thin');
+    for (const [a, b] of L.shortcuts) s += line(a, b, 'stroke="#ffe24a" stroke-width="2.6" stroke-dasharray="6 5" stroke-linecap="round" marker-end="url(#ay)"');
+    for (const k of keys) {
+      const [x, y] = L.zones[k].at;
+      s += `<circle cx="${x}" cy="${y}" r="10.5" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="12" fill="#111">${Z[k].n}</text>`;
+    }
+    return s + '</svg>';
+  }
+
+  function profileSvg(L) {
+    const cols = L.profile || ORDER;
+    const W = 400, H = 150, base = 128, k = 100 / 140;
+    const units = cols.reduce((n, c) => n + (c ? 1 : 0.5), 0);
+    const cw = (W - 20) / units;
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${L.name}, how high the route climbs"><rect width="${W}" height="${H}" fill="#cfe6f2"/>`;
+    let x = 10, prevTop = base, prev = null;
+    for (const c of cols) {
+      if (!c) { s += `<text x="${x + cw * 0.25}" y="${base - 46}" font-family="Inter, sans-serif" font-size="9" fill="#33423c" text-anchor="middle" transform="rotate(-90 ${x + cw * 0.25} ${base - 46})">side branch</text>`; x += cw * 0.5; prev = null; prevTop = base; continue; }
+      const h = L.zones[c].h, top = base - Math.max(3, h * k);
+      if (c === 'sky') {
+        s += `<rect x="${x + 4}" y="${top}" width="${cw - 8}" height="12" rx="5" fill="${Z[c].c}" stroke="rgba(0,0,0,0.4)"/>`;
+        s += `<path d="M${x - cw * 0.3},${prevTop - 2}Q${x - cw * 0.05},${top - 16} ${x + 6},${top - 2}" fill="none" stroke="#d6588f" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"/>`;
+      } else {
+        s += `<rect x="${x}" y="${top}" width="${cw + 0.5}" height="${base - top}" fill="${Z[c].c}" stroke="rgba(0,0,0,0.3)" stroke-width="0.8"/>`;
+        // a waterfall down every cliff the route climbs
+        if (prev && top < prevTop - 4) s += `<rect x="${x - 2}" y="${top}" width="4" height="${prevTop - top}" fill="#f4fbff" stroke="#8fc3de" stroke-width="0.6"/>`;
+      }
+      s += `<circle cx="${x + cw / 2}" cy="${top - 11}" r="8" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="${x + cw / 2}" y="${top - 7.5}" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="10" fill="#111">${Z[c].n}</text>`;
+      prevTop = top; prev = c; x += cw;
+    }
+    s += `<rect x="0" y="${base}" width="${W}" height="${H - base}" fill="${SEA}"/><text x="8" y="${H - 7}" font-family="Inter, sans-serif" font-size="10" fill="#dbe9f1">sea level</text>`;
+    return s + '</svg>';
+  }
+
+  document.getElementById('cards').innerHTML = LAYOUTS.map((L) => `
+    <section class="card">
+      <h2><small>Layout ${L.tag}</small>${L.name}</h2>
+      <p>${L.pitch}</p>
+      <div class="cap">From above</div>
+      ${mapSvg(L)}
+      <div class="cap">How high the route climbs</div>
+      ${profileSvg(L)}
+      <ul>${L.notes.map((n) => `<li>${n}</li>`).join('')}</ul>
+    </section>`).join('');
+})();
+</script>
+<script>
+(() => {
+  // The mix: natural shapes, drawn from wobbly blobs.
+  const SEA = '#2c5878', CLIFF = '#b7b2a3';
+  const COL = { cove: '#3fd0c9', canyon: '#d9653b', gorge: '#1d2f5e', swamp: '#2f5d4a', town: '#6cc04a', falls: '#7f93d8', peak: '#e3d3b0', sky: '#f59ac0' };
+  const f1 = (v) => v.toFixed(1);
+  /** A closed, wobbly outline: an ellipse pushed in and out by a few slow waves. */
+  const blob = (cx, cy, rx, ry, rot = 0, seed = 1, wob = 0.16, n = 20) => {
+    const c = Math.cos((rot * Math.PI) / 180), s = Math.sin((rot * Math.PI) / 180), pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const r = 1 + wob * (Math.sin(a * 2 + seed) * 0.5 + Math.sin(a * 3 + seed * 1.7) * 0.32 + Math.sin(a * 5 + seed * 2.3) * 0.18);
+      const x = Math.cos(a) * rx * r, y = Math.sin(a) * ry * r;
+      pts.push([cx + x * c - y * s, cy + x * s + y * c]);
+    }
+    const mid = (p, q) => f1((p[0] + q[0]) / 2) + ',' + f1((p[1] + q[1]) / 2);
+    return 'M' + mid(pts[n - 1], pts[0]) + pts.map((p, i) => `Q${f1(p[0])},${f1(p[1])} ${mid(p, pts[(i + 1) % n])}`).join('') + 'Z';
+  };
+  const shape = (d, fill, extra = '') => `<path d="${d}" fill="${fill}" ${extra}/>`;
+  /** A bent line from a to b, stopping a little short of b. */
+  const curve = (a, b, bend, attrs, cut = 4) => {
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1;
+    const cx = mx - (dy / d) * bend, cy = my + (dx / d) * bend;
+    const ex = b[0] - cx, ey = b[1] - cy, el = Math.hypot(ex, ey) || 1;
+    return `<path d="M${f1(a[0])},${f1(a[1])}Q${f1(cx)},${f1(cy)} ${f1(b[0] - (ex / el) * cut)},${f1(b[1] - (ey / el) * cut)}" fill="none" ${attrs}/>`;
+  };
+  const way = (a, b, bend = 0) => curve(a, b, bend, 'stroke="#111" stroke-width="5.5" stroke-linecap="round"') + curve(a, b, bend, 'stroke="#fff" stroke-width="3" stroke-linecap="round" marker-end="url(#ah)"');
+  const drop = (a, b, bend = 0) => curve(a, b, bend, 'stroke="#ffe24a" stroke-width="2.8" stroke-dasharray="6 5" stroke-linecap="round" marker-end="url(#ay)"');
+  const badge = (x, y, n, r = 10.5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="${x}" y="${y + 4}" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="${r > 9 ? 12 : 10}" fill="#111">${n}</text>`;
+  const tag = (x, y, t, anchor = 'start', color = '#fff') => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="Inter, sans-serif" font-weight="600" font-size="11" fill="${color}" stroke="rgba(0,0,0,0.65)" stroke-width="2.6" paint-order="stroke" stroke-linejoin="round">${t}</text>`;
+
+  // ---------------------------------------------------------------- from above
+  let m = `<svg viewBox="0 0 520 530" role="img" aria-label="Crescent Mountain from above"><rect width="520" height="530" fill="${SEA}"/>`;
+  m += shape(blob(260, 245, 224, 214, 0, 1.3, 0.1, 26), CLIFF, 'stroke="#e9dfc0" stroke-width="4"');
+  // the mountain: rings of height, leaning north east toward the summit
+  [[268, 216, 158, '#bdb7a6', 2.2], [272, 209, 124, '#c9c2ae', 3.1], [277, 201, 92, '#d6cdb4', 4.4], [281, 195, 60, '#e3d3b0', 5.2], [284, 191, 30, '#f6efdc', 6.6]].forEach(([x, y, r, c, sd]) => { m += shape(blob(x, y, r, r * 0.94, 0, sd, 0.13, 22), c, 'stroke="rgba(0,0,0,0.18)" stroke-width="1"'); });
+  // the bay, its mouth to the sea, and the arch islet
+  m += shape(blob(238, 520, 62, 44, 0, 2.9, 0.1), SEA);
+  m += shape(blob(250, 405, 90, 66, 0, 2.1, 0.14), COL.cove, 'stroke="#f4eeda" stroke-width="4"');
+  m += shape(blob(241, 476, 44, 46, 0, 3.3, 0.12), COL.cove);
+  m += shape(blob(196, 412, 17, 11, 20, 1.1, 0.2, 12), '#7ecb5a', 'stroke="#f4eeda" stroke-width="2.5"');
+  // the areas
+  m += shape(blob(112, 335, 36, 88, -18, 4.2), COL.canyon, 'stroke="rgba(0,0,0,0.35)"');
+  m += shape(blob(140, 212, 58, 40, 25, 5.1), COL.gorge, 'stroke="rgba(0,0,0,0.35)"');
+  m += shape(blob(222, 92, 74, 40, -6, 6.4), COL.swamp, 'stroke="rgba(0,0,0,0.35)"');
+  m += shape(blob(408, 300, 42, 88, 14, 7.7), COL.falls, 'stroke="rgba(0,0,0,0.35)"');
+  m += shape(blob(380, 158, 62, 44, -10, 8.2), COL.town, 'stroke="rgba(0,0,0,0.35)"');
+  m += shape(blob(388, 150, 22, 14, -10, 2.2, 0.2, 12), '#2f6fd0'); // the town's lake
+  // the river winding up the peak, from the town to the summit
+  let sp = '';
+  for (let i = 0; i <= 44; i++) { const t = i / 44, a = (-18 - t * 430) * Math.PI / 180, r = 74 - t * 66; sp += (i ? 'L' : 'M') + f1(284 + Math.cos(a) * r) + ',' + f1(191 + Math.sin(a) * r * 0.94); }
+  m += `<path d="${sp}" fill="none" stroke="#111" stroke-width="5.5" stroke-linecap="round"/><path d="${sp}" fill="none" stroke="#bfe6ff" stroke-width="3" stroke-linecap="round"/>`;
+  // ways on
+  m += way([218, 408], [128, 380], 10) + way([110, 292], [128, 236], -6) + way([152, 182], [196, 118], -10);
+  m += way([290, 410], [392, 366], -12) + way([404, 240], [386, 198], 6) + way([284, 86], [350, 126], -14);
+  m += curve([186, 208], [322, 166], -22, 'stroke="#38e0c8" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"');
+  // one-way shortcuts and the ramp
+  m += drop([236, 112], [262, 170], 8) + drop([262, 236], [246, 342], 6);
+  m += `<ellipse cx="316" cy="372" rx="27" ry="11" fill="rgba(0,0,0,0.22)"/>` + shape(blob(306, 350, 30, 17, -6, 9.3, 0.14, 14), COL.sky, 'stroke="rgba(0,0,0,0.4)"');
+  m += curve([288, 198], [306, 336], -42, 'stroke="#f59ac0" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#ap)"');
+  // numbers and heights
+  m += badge(250, 440, 1) + tag(265, 444, '0') + badge(110, 336, 2) + tag(98, 362, '10 to 35', 'middle') + badge(138, 212, 3) + tag(124, 236, '45', 'middle');
+  m += badge(222, 90, 4) + tag(238, 80, '25, sunken') + badge(366, 166, 5) + tag(366, 190, '65', 'middle') + badge(410, 300, 6) + tag(410, 326, '10 to 60', 'middle');
+  m += badge(284, 191, 7) + tag(300, 186, '115') + badge(306, 350, 8) + tag(322, 345, '140');
+  m += tag(248, 152, 'cave shaft', 'middle', '#9ff3e6') + tag(206, 150, 'geyser', 'end', '#ffe24a') + tag(236, 300, 'waterfall drop', 'end', '#ffe24a') + tag(354, 268, 'ramp', 'start', '#ffc3dd');
+  document.getElementById('mixMap').innerHTML = m + '</svg>';
+
+  // ---------------------------------------------------------------- from the sea
+  const Y = (h) => 285 - h * 1.5; // height to picture
+  let v = `<svg viewBox="0 0 520 325" role="img" aria-label="Crescent Mountain seen from the sea"><rect width="520" height="325" fill="#cfe6f2"/>`;
+  for (const h of [40, 80, 120]) v += `<line x1="0" y1="${Y(h)}" x2="520" y2="${Y(h)}" stroke="#9fc3d6" stroke-width="1" stroke-dasharray="3 5"/><text x="6" y="${Y(h) - 3}" font-family="Inter, sans-serif" font-size="10" fill="#4d6f82">${h}</text>`;
+  // the mountain's outline: a long slope up from the west, a sheer face on the east
+  v += `<path d="M26,285L44,264L70,252L96,233L124,228L148,207L170,198L192,164L208,150L224,130L244,117L268,108L284,113L292,128L297,152L306,176L324,186L352,183L398,188L420,203L442,214L464,246L484,270L498,285Z" fill="#c9c2ae" stroke="rgba(0,0,0,0.35)" stroke-width="1.2" stroke-linejoin="round"/>`;
+  v += `<path d="M236,122L246,116L268,108L284,113L290,126L274,121L258,128Z" fill="#fbf7ea"/>`;
+  // the river up the peak, and the great waterfall down its face into the bay
+  v += `<path d="M334,184L302,166L252,146L282,126L268,110" fill="none" stroke="#8fc3de" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  v += `<rect x="256" y="148" width="5" height="136" fill="#f4fbff" stroke="#8fc3de" stroke-width="0.7"/>`;
+  // the two arms round the bay, nearer to us
+  v += `<path d="M26,285L44,264L70,252L96,236L120,246L150,262L186,285Z" fill="#aaa493" stroke="rgba(0,0,0,0.3)" stroke-width="1"/>`;
+  v += `<path d="M332,285L360,262L396,242L430,224L442,214L464,246L484,270L498,285Z" fill="#aaa493" stroke="rgba(0,0,0,0.3)" stroke-width="1"/>`;
+  v += shape(blob(214, 248, 34, 11, 0, 6.4, 0.12, 14), COL.swamp, 'opacity="0.6" stroke="#1d3b2f" stroke-dasharray="3 3"');
+  v += shape(blob(88, 258, 15, 25, 10, 4.2, 0.14, 14), COL.canyon, 'stroke="rgba(0,0,0,0.35)"');
+  v += shape(blob(160, 226, 26, 13, -8, 5.1, 0.14, 14), COL.gorge, 'stroke="rgba(0,0,0,0.35)"');
+  v += shape(blob(432, 247, 18, 35, 8, 7.7, 0.12, 14), COL.falls, 'stroke="rgba(0,0,0,0.35)"');
+  for (const x of [426, 433, 440]) v += `<line x1="${x}" y1="222" x2="${x}" y2="274" stroke="#f4fbff" stroke-width="1.6"/>`;
+  v += shape(blob(362, 183, 34, 7, 0, 8.2, 0.1, 14), COL.town, 'stroke="rgba(0,0,0,0.35)"');
+  // the Sky Island and the ramp to it
+  v += `<path d="M284,80L330,80L308,100Z" fill="#d6c2a0" stroke="rgba(0,0,0,0.3)"/>` + shape(blob(306, 76, 36, 9, 0, 9.3, 0.1, 14), COL.sky, 'stroke="rgba(0,0,0,0.4)"');
+  v += curve([272, 106], [296, 68], -14, 'stroke="#d6588f" stroke-width="2.2" stroke-dasharray="2 4" stroke-linecap="round"');
+  v += `<rect x="0" y="285" width="520" height="40" fill="${SEA}"/>` + shape(blob(258, 290, 74, 6, 0, 2.1, 0.08, 14), COL.cove);
+  v += badge(258, 307, 1, 8.5) + badge(88, 258, 2, 8.5) + badge(160, 226, 3, 8.5) + badge(214, 248, 4, 8.5) + badge(362, 168, 5, 8.5) + badge(432, 247, 6, 8.5) + badge(238, 102, 7, 8.5) + badge(306, 58, 8, 8.5);
+  v += `<text x="214" y="270" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" fill="#33423c">behind the mountain</text><text x="8" y="318" font-family="Inter, sans-serif" font-size="10" fill="#dbe9f1">sea level</text>`;
+  document.getElementById('mixSide').innerHTML = v + '</svg>';
+})();
+</script>

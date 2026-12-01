@@ -2,6 +2,11 @@
 
 ## For Cameron (GATE 1 again: the island is ready to drive)
 
+**Next up (not started): a new island.** After driving this one, Cameron asked for a
+smaller, much more vertical island with a color theme per area, and picked a layout
+called Crescent Mountain. Everything the next session needs is in
+`docs/island-v2/BRIEF.md`. Read it before planning anything.
+
 **How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or open
 the file with `?scene=island` on the end).
 
