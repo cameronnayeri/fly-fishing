@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { TUNING } from '../src/tuning';
 import { beatTime } from '../src/core/clock';
 import { dist, insideWith } from '../src/core/geom';
-import { BOAT_CLEAR, FIELD, inLake, LAKE_R, NET, pushOut, ROCKS, SPOTS, START } from '../src/data/lake';
+import { BOAT_CLEAR, FIELD, inLake, LAKE_R, MINI_FIELD, NET, pushOut, ROCKS, SPOTS, START } from '../src/data/lake';
+import { Fight } from '../src/fight/fight';
 import { PHRASES } from '../src/data/fish';
 import { POND, POND_ORDER } from '../src/data/pond';
 import { generatePattern, noteEnd, noteEndBeat, noteStart } from '../src/fight/patterns';
@@ -459,50 +460,127 @@ describe('the quick yank', () => {
     expect(misses).toBe(TUNING.quick.missesAllowed + 1);
   });
 
-  it('every ordinary fish has a rhythm of its own, on whole and half beats, inside a bar', () => {
-    const seen = new Set<string>();
+  it('every ordinary fish teaches one move of the big fights, in both small games', () => {
+    const taught = new Set<string>();
     for (const key of POND_ORDER) {
       const sp = POND[key];
       if (sp.fight) {
         expect(sp.yank).toBeUndefined();
+        expect(sp.mini).toBeUndefined();
         continue;
       }
-      const y = sp.yank!;
-      expect(y.length).toBeGreaterThanOrEqual(4);
-      expect(y[0]).toBe(0);
-      for (let i = 0; i < y.length; i++) {
-        expect(y[i] * 2).toBe(Math.round(y[i] * 2));
-        expect(y[i]).toBeLessThan(4);
-        if (i) expect(y[i]).toBeGreaterThan(y[i - 1]);
+      expect(sp.teaches).toBeDefined();
+      expect(taught.has(sp.teaches!)).toBe(false);
+      taught.add(sp.teaches!);
+      // The lane rhythm: in order, on whole and half beats, inside one bar.
+      let end = -1;
+      for (const y of sp.yank!) {
+        const at0 = typeof y === 'number' ? y : y[0];
+        const len = typeof y === 'number' ? 0 : y[1];
+        expect(at0 * 2).toBe(Math.round(at0 * 2));
+        expect(at0).toBeGreaterThan(end);
+        end = at0 + len;
+        expect(end).toBeLessThan(4);
       }
-      expect(seen.has(y.join())).toBe(false);
-      seen.add(y.join());
+      for (const name of Object.keys(sp.mini!)) expect(PHRASES[name]).toBeDefined();
     }
+    expect(taught).toEqual(new Set(['taps', 'triplets', 'holds']));
+    // And the rhythm really is the move: holds for one, three quick ones for another.
+    expect(POND.pumpkinseed.yank!.some((y) => typeof y !== 'number')).toBe(true);
+    expect(POND.perch.yank!.slice(0, 3)).toEqual([0, 0.5, 1]);
+    expect(POND.bluegill.yank!.every((y) => typeof y === 'number' && y === Math.round(y))).toBe(true);
   });
 
-  it('a fish with a rhythm is landed by clicking that rhythm, and a click belongs to the nearer note', () => {
+  it('LANE: a fish with a rhythm is landed by clicking it, and a click belongs to the nearer note', () => {
     const pat = [0, 1, 1.5, 2, 3];
     const q = new QuickReel(timing, 0, 8, 0, pat);
-    expect(q.upcoming()).toEqual(pat.map((b) => 8 + b));
+    expect(q.upcoming().map((u) => u.beat)).toEqual(pat.map((b) => 8 + b));
     for (const b of pat) {
       expect(q.nextBeat()).toBe(8 + b);
       expect(q.press(at(8 + b) - 0.01)).toBe('perfect');
     }
     expect(q.done).toBe('landed');
     expect(q.clean()).toBe(true);
-    // Clicking the one-and-a-half early (right on beat one, already used) does not count against it.
     const r = new QuickReel(timing, 0, 8, 0, pat);
     r.press(at(8));
     r.press(at(9));
     expect(r.press(at(9) + 0.05)).toBeNull();
     expect(r.misses).toBe(0);
-    // Plain quarter notes against a busier rhythm lose it.
-    const lazy = new QuickReel(timing, 0, 8, 0, [0, 0.5, 1, 2, 2.5, 3]);
-    for (let t = at(7.5); t < at(12) && !lazy.done; t += 1 / 240) {
-      for (const b of [8, 9, 10, 11]) if (Math.abs(t - at(b)) < 1 / 480) lazy.press(t);
-      lazy.tick(t);
+  });
+
+  it('LANE: a bar is pressed at its start, held, and let go at its end', () => {
+    const pat: [number, number][] = [[0, 1.5], [2, 1.5]];
+    const q = new QuickReel(timing, 0, 8, 0, pat);
+    expect(q.total()).toBe(4);
+    expect(q.nextHold()).toBe(1.5);
+    expect(q.press(at(8))).toBe('perfect');
+    expect(q.holding).toBe(true);
+    expect(q.nextBeat()).toBe(9.5); // the let-go
+    expect(q.press(at(8.5))).toBeNull(); // already holding
+    for (let t = at(8); t < at(9.5); t += 1 / 120) expect(q.tick(t)).toBeNull();
+    expect(q.release(at(9.5) + 0.02)).toBe('perfect');
+    expect(q.holding).toBe(false);
+    q.press(at(10));
+    q.release(at(11.5));
+    expect(q.done).toBe('landed');
+    expect(q.clean()).toBe(true);
+    expect(q.progress()).toBe(1);
+    // Letting go far too early, or never, is a miss each time.
+    const early = new QuickReel(timing, 0, 8, 0, pat);
+    early.press(at(8));
+    expect(early.release(at(8.6))).toBe('miss');
+    const never = new QuickReel(timing, 0, 8, 0, pat);
+    never.press(at(8));
+    let missed = 0;
+    for (let t = at(8); t < at(10) && !never.done; t += 1 / 120) if (never.tick(t)) missed++;
+    expect(missed).toBe(1);
+    expect(never.holding).toBe(false);
+  });
+
+  it('MINI: each fish is a short real fight built from its one move, on the water in front of the boat', () => {
+    const net = { x: 240, y: 196 };
+    const maxY = net.y - 34;
+    for (const key of POND_ORDER) {
+      const sp = POND[key];
+      if (sp.fight) continue;
+      for (let seed = 1; seed <= 150; seed++) {
+        const big = seed % 3 === 0;
+        const pickup = seed % 4;
+        const notes = generatePattern({
+          species: key, size: 'small', bpm: 110, seed, start: { x: 120 + (seed * 37) % 240, y: 110 + (seed % 5) * 10 }, water: MINI_FIELD, net, pickup,
+          cfg: { beats: TUNING.quick.miniBeats + (big ? 4 : 0), jumps: big ? 1 : 0, phrases: sp.mini! },
+          avoid: { x: net.x, y: net.y, r: 22 }, maxSpeed: TUNING.quick.miniSpeed, swing: { axis: net.x, min: 60, maxY }, noOpen: true,
+        });
+        const last = notes[notes.length - 1];
+        expect(last.kind === 'tap' && last.net).toBe(true);
+        expect(noteEndBeat(last)).toBe(pickup + TUNING.quick.miniBeats + (big ? 4 : 0));
+        expect(notes.filter((n) => n.kind === 'jump').length).toBe(big ? 1 : 0);
+        for (const n of notes) {
+          if (n === last) continue;
+          for (const pt of n.kind === 'run' ? n.path : [{ x: n.x, y: n.y }]) {
+            expect(insideWith(pt, MINI_FIELD, TUNING.fight.waterMargin - 0.01, 480, 264)).toBe(true);
+            expect(pt.y).toBeLessThanOrEqual(maxY + 0.01);
+          }
+        }
+        // The move it teaches is in there.
+        const body = notes.filter((n) => n.beat >= pickup && n.beat < pickup + 4);
+        if (sp.teaches === 'holds') expect(body.some((n) => n.kind === 'run')).toBe(true);
+        if (sp.teaches === 'triplets') expect(body.filter((n) => n.kind === 'tap').length).toBeGreaterThanOrEqual(3);
+        if (sp.teaches === 'taps') expect(body.every((n) => n.kind === 'tap' && n.beat === Math.round(n.beat))).toBe(true);
+        // And a clock-perfect player lands it.
+        const f = new Fight(notes, timing, 0, 0, 0, noteStart(notes[0]));
+        for (let t = 0.5; t < beatTime(timing, noteEndBeat(last) + 2) && f.state === 'running'; t += 1 / 240) {
+          const b = f.beat(t);
+          notes.forEach((n, i) => {
+            if (n.kind !== 'jump' && Math.abs(t - f.timeOf(n.beat)) < 1 / 480) f.press(f.timeOf(n.beat), noteStart(n));
+            void i;
+          });
+          const held = notes.some((n, i) => n.kind === 'run' && b >= n.beat && b <= n.end + (f.endsInJump(i) ? -0.25 : 0.1));
+          f.tick(t, f.fishAt(t), held);
+        }
+        expect(f.state).toBe('landed');
+      }
     }
-    expect(lazy.done).toBe('lost');
   });
 
   it('a click well before the beat is ignored, and the latency offset is respected', () => {

@@ -157,6 +157,28 @@ with the line on the water a recast should reach farther.
       aiming above the horizon now means the longest cast, not the shortest.
       Done when: a first cast at full reach, then a recast, lands farther (browser test).
 
+**GATE 1 (fifth pass, 2026-11-30).** Cameron played it. Notes: still not satisfied by
+the small-fish combat; ideally small fish teach the mechanics of the big fights without
+stealing their spectacle (one has little triplets, another has drags); two solutions to
+compare; and a menu button to fight a random small fish. He also wrote down a list of
+future mechanics, which is parked in QUESTIONS.md and not built.
+
+### Sixth pass (from Cameron's fifth set of notes)
+
+- [x] 6.1 Each ordinary fish teaches one move: bluegill taps, perch triplets,
+      pumpkinseed holds. A big one of its kind adds a jump (let go) in the miniature fight.
+- [x] 6.2 Two small-fish games, switched with V.
+      MINI: the real fight in miniature, from behind the angler, with no camera move,
+      rounds, tow or card. Circles to mouse onto, built from that fish's one move.
+      LANE: one button. The rhythm slides in to the fish; dots are clicks, bars are
+      held and let go at their orange end.
+      Done when: unit tests show each fish's lane rhythm and miniature fight contain
+      its move, stay on the water in front of the boat, and are landed by a perfect
+      player; bots land a hold fish and a triplet fish in both games with no camera
+      move and no card, and doing nothing loses (browser test).
+- [x] 6.3 "Test: small fish" on the menu: a random ordinary fish already on the hook,
+      one after another.
+
 **GATE 1 again. Stop.** Cameron plays for 15 minutes. The questions: is driving and casting
 pleasant, is the fight exciting, and is being dragged around funny?
 

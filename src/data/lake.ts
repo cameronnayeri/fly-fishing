@@ -163,3 +163,15 @@ export const FIELD: P[] = [
 export const NET: P = { x: 240, y: 216 };
 /** px: notes keep this far from the boat (the net is the exception). */
 export const BOAT_CLEAR = 30;
+
+/** The same, for an ordinary fish's little fight, which is played from behind the angler: a band of water in front of the boat. */
+export const MINI_FIELD: P[] = [
+  { x: 66, y: 86 },
+  { x: 414, y: 86 },
+  { x: 422, y: 94 },
+  { x: 422, y: 180 },
+  { x: 414, y: 188 },
+  { x: 66, y: 188 },
+  { x: 58, y: 180 },
+  { x: 58, y: 94 },
+];

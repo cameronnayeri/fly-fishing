@@ -37,6 +37,7 @@ scenes.add(river.alias('fight'));
 const lake = new LakeScene();
 scenes.add(lake);
 scenes.add(lake.alias('pondfight'));
+scenes.add(lake.aliasSmall('pondsmall'));
 scenes.add(new PondLogScene());
 
 let showControls = false;

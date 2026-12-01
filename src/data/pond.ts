@@ -30,7 +30,15 @@ export interface PondSpecies {
   look: Look;
   fight: PatternCfg | null;
   voice?: Voice; // rare creatures only: what its melody sounds like
-  yank?: number[]; // ordinary fish only: its own rhythm, the beats to click on to land it
+  /**
+   * Ordinary fish only. Each kind teaches one move of the big fights, two ways:
+   * `yank` is its rhythm for the one-button lane (a number is a click on that beat; a
+   * pair is [start, length], a hold). `mini` is the phrases its miniature fight is made
+   * of (see data/fish.ts PHRASES).
+   */
+  yank?: (number | [number, number])[];
+  mini?: Record<string, number>;
+  teaches?: string;
 }
 
 /** A creature's instrument. `harmony` is how many chord tones away its second note sits (negative = below). */
@@ -47,18 +55,24 @@ const list: PondSpecies[] = [
   {
     key: 'bluegill', name: 'Bluegill', kind: 'common', tier: 'small', cm: [12, 20], fight: null,
     yank: [0, 1, 2, 3],
+    mini: { q4: 1 },
+    teaches: 'taps',
     blurb: 'Round, keen, everywhere.',
     look: { len: 14, girth: 5.5, body: '#5d7fa6', belly: '#e0a246', fin: '#3d5878' },
   },
   {
     key: 'perch', name: 'Yellow Perch', kind: 'common', tier: 'small', cm: [15, 28], fight: null,
-    yank: [0, 1, 1.5, 2, 3],
+    yank: [0, 0.5, 1, 2, 2.5, 3],
+    mini: { trip: 1 },
+    teaches: 'triplets',
     blurb: 'Stripes and an attitude.',
     look: { len: 17, girth: 4.5, body: '#c2a83c', belly: '#efe6b0', fin: '#d9632e' },
   },
   {
     key: 'pumpkinseed', name: 'Pumpkinseed', kind: 'common', tier: 'small', cm: [10, 18], fight: null,
-    yank: [0, 0.5, 1, 2, 2.5, 3],
+    yank: [[0, 1.5], [2, 1.5]],
+    mini: { run2: 1 },
+    teaches: 'holds',
     blurb: 'Small, orange, proud of it.',
     look: { len: 12, girth: 5.5, body: '#d98a3a', belly: '#f0d66a', fin: '#4f8f8a' },
   },

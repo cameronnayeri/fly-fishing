@@ -142,7 +142,7 @@ async function untilCard(p, secs) {
     maxView = Math.max(maxView, d.view);
   }
   check(seen.has('cast') && seen.has('fish'), 'the bot cast on the beat and the fly landed');
-  check(seen.has('quick'), 'an ordinary fish is played on its own rhythm');
+  check(seen.has('mini') || seen.has('quick'), 'an ordinary fish gets its own small game');
   check(d.last && d.last.landed && d.last.species === 'bluegill' && d.caught === 1, 'the bluegill is in the boat');
   check(!seen.has('card'), 'with no card to click through');
   check(maxView === 0, 'the camera never left the boat for an ordinary fish');
@@ -171,6 +171,33 @@ async function untilCard(p, secs) {
   check(Math.abs(d.net.x - 240) <= 2 && d.net.y > 200 && d.net.y < 232, `the boat sits at the bottom middle of the fight screen (${d.net.x}, ${d.net.y})`);
   check(d.boat.inLake, 'and the boat is still on the water');
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
+// The small-fish test from the menu, in both versions, for the fish that teaches holds
+// and the one that teaches triplets.
+for (const small of ['mini', 'lane']) {
+  for (const species of ['pumpkinseed', 'perch']) {
+    const p = await open(b, `?scene=pondsmall&seed=4&small=${small}&species=${species}&bot=loop`);
+    const seen = new Set();
+    let d = await state(p);
+    for (let i = 0; i < 150 && d.caught < 2; i++) {
+      await sleep(200);
+      d = await state(p);
+      seen.add(d.mode);
+    }
+    check(d.small === small && seen.has(small === 'mini' ? 'mini' : 'quick'), `small fish, ${small}: the ${species} is played in that game`);
+    check(d.caught >= 2 && d.last.landed && d.last.species === species, `small fish, ${small}: the bot lands the ${species}, and then another`);
+    check(d.view === 0 && !seen.has('card') && !seen.has('fight'), 'with no camera move and no card');
+    check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+    await p.close();
+  }
+}
+{
+  const p = await open(b, '?scene=pondsmall&seed=4&small=mini&bot=fightIdle');
+  await sleep(9000);
+  const d = await state(p);
+  check(d.caught === 0 && d.last && d.last.landed === false, 'small fish: doing nothing loses it');
   await p.close();
 }
 

@@ -39,6 +39,7 @@ export interface PatternInput {
    * least `min` px, and nothing but the net comes below `maxY` (toward the boat).
    */
   swing?: { axis: number; min: number; maxY: number };
+  noOpen?: boolean; // skip the gentle opening phrase (for very short fights)
   escalate?: boolean; // the fight builds: busy phrases get likelier, and easy ones rarer, as it goes on
 }
 
@@ -143,7 +144,7 @@ export function generatePattern(inp: PatternInput): Note[] {
     const anchor = anchorAt(Math.max(0, ph));
     const range = rangeAt(Math.max(0, ph));
     const last = ph === phraseCount - 1;
-    const name = last ? 'net' : jumpAt.has(ph) ? 'jump' : ph === 0 ? 'open' : pickWeighted(r, inp.escalate ? build(cfg.phrases, k(Math.max(0, ph))) : cfg.phrases);
+    const name = last ? 'net' : jumpAt.has(ph) ? 'jump' : ph === 0 && !inp.noOpen ? 'open' : pickWeighted(r, inp.escalate ? build(cfg.phrases, k(Math.max(0, ph))) : cfg.phrases);
     const events =
       ph < 0
         ? PICKUPS[pickup]

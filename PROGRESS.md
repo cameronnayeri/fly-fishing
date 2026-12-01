@@ -1,27 +1,23 @@
 # Progress log
 
-## For Cameron (GATE 1 again: the fifth Pond Monsters build is ready to play)
+## For Cameron (GATE 1 again: the sixth Pond Monsters build is ready to play)
 
 **How to play:** open `play/fly-game.html` in Chrome (double-click works, no install).
 Click once so the sound starts. **H** shows the controls, **ESC** goes back to the menu,
 **M** mutes. If you have not calibrated on this computer, do "Calibrate timing" first.
 
 **What changed since the build you played**
-- **The boost is a triple.** Hold W and tap SHIFT on three beats in a row: a hop, a
-  bigger hop, BOOST. The boost takes the next beat (taps then do nothing), and you come
-  straight back in on the beat after: "two, three, four, rest". It starts on whatever
-  beat you start it on.
-- **Triples in a row build a streak** of up to four, each boost a bit bigger (15% a
-  step). Four is once round the music's four chords. The bars over the pips show it.
-- **The taps play a chord.** One note per tap, going up, on whatever chord the music is
-  on in that bar; the boost rings the whole chord. Each triple in a streak starts a
-  step higher.
-- **The small-fish rhythm starts later** after the hook: three beats instead of one.
-- **Recasting reaches farther.** With the fly on the water, aim farther and click: the
-  cast goes up to 110 past the line that is out, to about twice a first cast.
-- **Fixed:** aiming above the horizon used to give you the shortest cast. It now
-  means "as far as it goes".
-- SLING is still there on B.
+- **Each ordinary fish teaches one move of the big fights.** Bluegill: taps. Perch:
+  triplets (three quick ones). Pumpkinseed: holds. A big one of its kind adds a jump,
+  so it also teaches letting go.
+- **Two small-fish games. V switches between them** while you are driving.
+  - **MINI FIGHT:** the real fight in miniature, played from behind the angler. The
+    same circles, tracks and HOOK bar as a boss, about two bars long, with no camera
+    move, no rounds, no tow and no card.
+  - **RHYTHM LANE:** one button, no aiming. The fish's rhythm slides in to it from the
+    right. Dots are clicks. Bars are held from their start and let go at their orange end.
+- **"Test: small fish" on the menu** hooks a random ordinary fish for you, then
+  another, and another. V works there too, between fish.
 
 **The loop**
 - **W / S** throttle and reverse, **A / D** steer, **SHIFT** boosts (two kinds, **B** switches). The boat has weight.
@@ -32,7 +28,7 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - Fly is down: **SPACE on the beat** strips it. A fish that is interested shows a
   little bar. Off the beat scares it.
 - A ring closes on the fly: **CLICK on that beat** to set the hook.
-- Ordinary fish: click its rhythm as the dots reach it, and it is in the boat.
+- Ordinary fish: a small game of its own (two kinds, **V** switches), and it is in the boat.
 - Rare fish and monsters: the camera goes overhead and it is the rhythm fight you know.
   The fish tows the boat while you play. Miss too much and it is gone.
 - W or S while the fly is out reels in and drives off.
@@ -63,7 +59,11 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - TRIPLE: `boat.tripleHop` (45 and 75, the two hops), `boat.tripleBoost` (210, the
   boost), `boat.tripleGrow` (0.15, how much bigger each triple in a row is),
   `boat.tripleCap` (4), `boat.tripleCoast` (0.6, how fast speed fades between boosts).
-- `quick.startBeats` (3): beats from the hook to the first click of a small fish.
+- `quick.mode` ('mini' or 'lane'): which small-fish game you start with.
+- `quick.miniBeats` (8): how long a miniature fight is. `quick.miniSpeed` (300): how
+  far apart its notes are. What each fish teaches is `yank` (lane) and `mini`
+  (miniature fight) in `src/data/pond.ts`.
+- `quick.startBeats` (3): beats from the hook to the first note of a small fish.
 - `pond.recastExtra` (110) and `pond.maxLineFar` (340): how much farther a recast goes.
 - SLING: `boat.slingBase` (60) plus `boat.slingPer` (80) per beat wound, `boat.slingMax`
   (4 beats), `boat.slingCoast` (0.75).
@@ -120,6 +120,12 @@ Click once so the sound starts. **H** shows the controls, **ESC** goes back to t
 - The three rounds change how the fight looks and pulls, and make later phrases
   busier. They do not add a new thing to do. If the rounds should each have their own
   move, that is the next step (see QUESTIONS).
+- In the MINI fight the notes sit in a band of water in front of the boat. Seen from
+  behind, that band is wide and shallow, so its swings are mostly side to side.
+- The MINI fight shows the same HOOK bar as a boss. That is deliberate (it is what it
+  is teaching), but it is one more thing on screen for a bluegill.
+- Only three ordinary fish exist, so only taps, triplets and holds are taught, plus
+  the jump on big ones. Swings across the boat are in every miniature fight.
 - The triple's notes and chord are unheard guesses (a soft pluck per tap). They follow
   the music's chord, so they should not clash, but the octave and volume may be off.
 - The streak tops out at four and stays there while you keep the rhythm. Nothing
@@ -210,5 +216,10 @@ Nothing.
   fish are great; pulse boost should be a triple jump with chord notes and a capped
   streak; a recast from the water should reach farther.
 - 2026-11-30 Fifth pass (PLAN 5.1 to 5.3). `npm run verify` green: typecheck, 108 unit
+  tests, single-file build, 6 browser tests.
+- 2026-11-30 Cameron's notes on the fifth build: small-fish combat still not there; it
+  should teach the big-fight mechanics without the spectacle; two solutions; a menu
+  button for a random small fish. Plus a list of future mechanics (parked).
+- 2026-11-30 Sixth pass (PLAN 6.1 to 6.3). `npm run verify` green: typecheck, 110 unit
   tests, single-file build, 6 browser tests.
 

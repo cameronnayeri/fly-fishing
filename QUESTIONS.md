@@ -65,4 +65,26 @@ Open questions, each with the reading I picked so the build could keep going.
     times round, climbing an octave; say if four runs out too soon.
 25. **Recasting: "a further distance" is 110 past the line that is out,** up to about
     twice a first cast. A first cast is still capped where it was.
+26. **Which small-fish game?** MINI and LANE are both in, V switches. MINI teaches
+    aiming and timing together; LANE teaches timing, holding and letting go but not
+    aiming. When you have a favorite the other goes.
+
+## Parked ideas (Cameron's list, 2026-11-30). Not built; none is in the plan yet.
+
+Written down so they are not lost. Each needs a decision and a plan task before any
+session builds it.
+
+- Lures that change the rhythm mechanics.
+- A day and night cycle.
+- Zones you unlock by catching a certain number of fish.
+- A frozen zone where everything is really slow, but hard somehow.
+- A semi open world to drive around and explore: up a waterfall (maybe you can go
+  fully horizontal and catch a fish there), a cave, a mountain top, and so on.
+- Jumping and tricking over rocks and terrain.
+- An area you have to trick your way into.
+
+Notes for whoever plans these: the boat already hops (the boost) and bounces off
+rocks, which is the start of jumping. Tying, shelved, is the natural home for lures.
+The lake is one flat disc; zones, a waterfall and a cave all need the world to stop
+being that, which is the big piece of work in this list.
 

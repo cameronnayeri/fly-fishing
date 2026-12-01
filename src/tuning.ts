@@ -187,6 +187,9 @@ export const TUNING = {
   },
 
   quick: {
+    mode: 'mini' as 'mini' | 'lane', // which small-fish game you start with (V switches in the game)
+    miniBeats: 8, // MINI: how long an ordinary fish's little fight is (a big one gets a bar more, with a jump)
+    miniSpeed: 300, // MINI: how far apart its notes may be (px per second). Gentler than the big fights
     startBeats: 3, // beats between setting the hook and the first click of the fish's rhythm
     beats: 3, // (fallback) clicks to land a fish that has no rhythm of its own in data/pond.ts
     bigAt: 0.7, // a fish in the top part of its size range fights for a second bar

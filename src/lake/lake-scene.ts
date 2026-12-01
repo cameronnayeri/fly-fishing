@@ -20,7 +20,7 @@ import { music } from '../core/music';
 import { save } from '../core/save';
 import { scenes, type Params, type Scene } from '../core/scenes';
 import { H, W } from '../core/screen';
-import { BOAT_CLEAR, FIELD, inLake, NET, ROCKS, SPOTS, START } from '../data/lake';
+import { BOAT_CLEAR, FIELD, inLake, MINI_FIELD, NET, ROCKS, SPOTS, START } from '../data/lake';
 import { noteStart } from '../fight/patterns';
 import { POND, POND_ORDER, TRICKS, type PondSpecies } from '../data/pond';
 import { Fight } from '../fight/fight';
@@ -35,10 +35,10 @@ import { pitchFor, tripleNotes } from './voice';
 import { buildCreature, buildShadow, type Creature } from './creature';
 import { makePondFish, stepPondFish, type PondFish } from './pondfish';
 import { persistPond, pond, tally } from './pond-save';
-import { QuickReel } from './quick';
+import { QuickReel, type Yank } from './quick';
 import { LakeWorld, type Rig } from './world';
 
-type Mode = 'drive' | 'cast' | 'shoot' | 'fish' | 'strike' | 'quick' | 'fight' | 'fling' | 'card';
+type Mode = 'drive' | 'cast' | 'shoot' | 'fish' | 'strike' | 'quick' | 'mini' | 'fight' | 'fling' | 'card';
 
 const C = TUNING.cast;
 const SW = TUNING.swing;
@@ -121,6 +121,12 @@ export class LakeScene implements Scene {
   private sling = new SlingBoost(music.timing, 0);
   private boostMode: BoostMode = B.boostMode;
   private windTick = -1;
+  private smallMode: 'mini' | 'lane' = TUNING.quick.mode; // which small-fish game is on (V switches)
+  private smallOnly = false; // the menu's small-fish test: one after another, no driving needed
+  private smallGap = 0;
+  private vHeld = false;
+  private smallPick: string | null = null;
+  private cleanCatch = false;
   private reachCap: number = TUNING.pond.maxLine; // how far the cast under way may go
   private events: Press[] = [];
   private hopY = 0; // the boat off the water (a nitro, a launch, a monster landing on it)
@@ -187,6 +193,7 @@ export class LakeScene implements Scene {
   private botMode = 'none';
   private botSpot = -1;
   private botDone = new Set<string>();
+  private botLetGo: { key: string; due: number } | null = null;
   private botReleases: { key: string; at: number }[] = [];
 
   /** Another name for this scene that drops straight into a fight (for testing one part). */
@@ -196,6 +203,20 @@ export class LakeScene implements Scene {
       name,
       controls: this.controls,
       enter: (p: Params) => self.enter({ ...p, fightOnly: p.species ?? 'bogwump' }),
+      exit: () => self.exit(),
+      update: (dt: number) => self.update(dt),
+      draw: (c: Ctx) => self.draw(c),
+      view: () => self.view3d(),
+    };
+  }
+
+  /** Another name for this scene that hooks one ordinary fish after another (for trying the small-fish game). */
+  aliasSmall(name: string): Scene {
+    const self = this;
+    return {
+      name,
+      controls: this.controls,
+      enter: (p: Params) => self.enter({ ...p, smallOnly: '1' }),
       exit: () => self.exit(),
       update: (dt: number) => self.update(dt),
       draw: (c: Ctx) => self.draw(c),
@@ -241,6 +262,18 @@ export class LakeScene implements Scene {
     // The fight test starts out in open water, well away from the shore.
     if (this.fightOnly) this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
     this.pendingFight = this.fightOnly;
+    this.smallOnly = params.smallOnly === '1';
+    this.smallPick = params.species && POND[params.species] && !POND[params.species].fight ? params.species : null;
+    this.smallGap = 0;
+    this.smallMode = TUNING.quick.mode;
+    try {
+      const m = window.localStorage.getItem('pond.small');
+      if (m === 'mini' || m === 'lane') this.smallMode = m;
+    } catch {
+      // no storage: the default from tuning stands
+    }
+    if (params.small === 'mini' || params.small === 'lane') this.smallMode = params.small;
+    if (this.smallOnly) this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
     this.botMode = params.bot ?? 'none';
     this.botDone.clear();
     this.botReleases = [];
@@ -307,6 +340,26 @@ export class LakeScene implements Scene {
     }
     const spb = 60 / music.timing.bpm;
     this.beatNow = beatAt(music.timing, t, save.offset);
+    // V switches between the two small-fish games (not in the middle of one).
+    if (this.mode === 'drive' && !this.hooked && input.isDown('KeyV') && !this.vHeld) {
+      this.smallMode = this.smallMode === 'mini' ? 'lane' : 'mini';
+      try {
+        window.localStorage.setItem('pond.small', this.smallMode);
+      } catch {
+        // no storage: it lasts until you leave
+      }
+      sfx.click();
+      this.say(this.smallMode === 'mini' ? 'SMALL FISH: MINI FIGHT. The real fight, in miniature: mouse onto each circle.' : 'SMALL FISH: RHYTHM LANE. One button: click the dots, hold the bars.', t, 4);
+    }
+    this.vHeld = input.isDown('KeyV');
+    // The small-fish test hooks one after another.
+    if (this.smallOnly && this.mode === 'drive' && !this.hooked && !this.fling && t > music.timing.beat0 + 0.05) {
+      if (this.smallGap === 0) this.smallGap = t + 1.5;
+      else if (t > this.smallGap) {
+        this.smallGap = 0;
+        this.startSmallOnly(t);
+      }
+    }
     if (this.pendingFight && t > music.timing.beat0 + 0.05) {
       const key = this.pendingFight;
       this.pendingFight = null;
@@ -351,6 +404,10 @@ export class LakeScene implements Scene {
       case 'quick':
         driveBoat(this.boat, 0, 0, dt, 1, B.castDrag);
         this.updateQuick(presses, t, dt);
+        break;
+      case 'mini':
+        driveBoat(this.boat, 0, 0, dt, 1, B.castDrag);
+        this.updateMini(presses, t);
         break;
       case 'fight':
         this.updateFight(presses, t, dt);
@@ -822,20 +879,142 @@ export class LakeScene implements Scene {
     this.world.scene.add(model.group);
     const cm = Math.round(sp.cm[0] + (sp.cm[1] - sp.cm[0]) * this.rand());
     this.hooked = { fish: f, sp, model, pos: { ...at }, from: { ...at }, cm, heading: f.heading, height: 0 };
-    if (!sp.fight) {
-      // Each kind has its own rhythm to learn. A big one fights for a second bar.
-      const big = cm >= sp.cm[0] + (sp.cm[1] - sp.cm[0]) * TUNING.quick.bigAt;
-      const bar = sp.yank ?? [0, 1, 2];
-      this.quick = new QuickReel(music.timing, save.offset, this.strikeBeat + TUNING.quick.startBeats, GRADE, big ? [...bar, ...bar.map((b) => b + 4)] : bar);
+    if (!sp.fight) return this.beginSmall(at, t);
+    this.startFight(at, t, this.strikeBeat);
+  }
+
+  // ------------------------------------------------------------------ small fish
+
+  /**
+   * An ordinary fish is on. No camera move and no spectacle, but each kind teaches one
+   * move of the big fights. There are two versions to try (V switches):
+   *   MINI: the real fight in miniature, from behind the angler. Circles to mouse onto.
+   *   LANE: one button. The fish's rhythm slides in to it: click the dots, hold the bars.
+   */
+  private beginSmall(at: P, t: number): void {
+    const h = this.hooked!;
+    const sp = h.sp;
+    const big = h.cm >= sp.cm[0] + (sp.cm[1] - sp.cm[0]) * TUNING.quick.bigAt;
+    const first = this.strikeBeat + TUNING.quick.startBeats;
+    const s = this.world.project(at);
+    fx.word(s.x, s.y - 26, 'FISH ON', COLORS.accent, { big: true, dur: 0.7 });
+    if (big) this.big('A BIG ONE', t);
+    this.cleanCatch = false;
+    if (this.smallMode === 'lane') {
+      const bar: Yank[] = sp.yank ?? [0, 1, 2];
+      const again = bar.map((y): Yank => (typeof y === 'number' ? y + 4 : [y[0] + 4, y[1]]));
+      this.quick = new QuickReel(music.timing, save.offset, first, GRADE, big ? [...bar, ...again] : bar);
       this.hopCount = 0;
       this.fishHop = null;
-      if (big) this.big('A BIG ONE', t);
       this.mode = 'quick';
-      const s = this.world.project(at);
-      fx.word(s.x, s.y - 26, 'FISH ON', COLORS.accent, { big: true, dur: 0.7 });
       return;
     }
-    this.startFight(at, t, this.strikeBeat);
+    // MINI. The boat is where the net is; the notes are on the water in front of it.
+    this.fightsStarted++;
+    const bs = this.world.project(this.boat.pos, 16);
+    const net = { x: Math.round(clamp(bs.x, 200, 280)), y: Math.round(clamp(bs.y, 176, 214)) };
+    const maxY = net.y - 34;
+    const start = { x: clamp(s.x, 80, W - 80), y: clamp(s.y, 100, maxY) };
+    const notes = generatePattern({
+      species: sp.key,
+      size: 'small',
+      bpm: music.timing.bpm,
+      seed: Math.floor(this.rand() * 1e9),
+      start,
+      water: MINI_FIELD,
+      net,
+      pickup: (4 - (((first % 4) + 4) % 4)) % 4,
+      // A big one gets a bar more, and jumps at the end of it.
+      cfg: { beats: TUNING.quick.miniBeats + (big ? 4 : 0), jumps: big ? 1 : 0, phrases: sp.mini ?? { q4: 1 } },
+      avoid: { x: net.x, y: net.y, r: 22 },
+      maxSpeed: TUNING.quick.miniSpeed,
+      swing: { axis: net.x, min: 60, maxY },
+      noOpen: true,
+    });
+    this.fight = new Fight(notes, music.timing, first, GRADE, save.offset, noteStart(notes[0]));
+    this.fight.hitScale = TUNING.pond.noteScale;
+    this.net = net;
+    this.flyPos = null;
+    this.mode = 'mini';
+  }
+
+  /** The miniature fight: the same notes and rules as a big one, and none of the fuss. */
+  private updateMini(presses: Press[], t: number): void {
+    const fight = this.fight!;
+    const h = this.hooked!;
+    for (const p of presses) if (HIT_KEYS.includes(p.key)) fight.press(p.time, { x: p.x ?? input.x, y: p.y ?? input.y });
+    fight.tick(t, { x: input.x, y: input.y }, input.isDown(...HIT_KEYS));
+    for (const e of fight.drainEvents()) {
+      switch (e.kind) {
+        case 'hit':
+          sfx.hit(e.judgement === 'perfect', fight.combo);
+          sfx.reel(2);
+          this.hitAt = t;
+          this.rodKick = 0.7;
+          this.world.splash(h.pos, 0.5);
+          fx.ring(e.at.x, e.at.y, 5, 16, 0.25, JCOLOR[e.judgement!]);
+          fx.word(e.at.x, e.at.y - 20, e.judgement!, JCOLOR[e.judgement!], { dur: 0.3 });
+          if (e.net) sfx.net();
+          break;
+        case 'miss':
+          sfx.miss();
+          this.missAt = t;
+          shake(1, 0.12);
+          fx.word(e.at.x, e.at.y - 18, 'miss', COLORS.miss);
+          break;
+        case 'tick':
+          sfx.tick(fight.combo);
+          this.hitAt = t;
+          break;
+        case 'tickMiss':
+          this.missAt = t;
+          fx.word(e.at.x, e.at.y - 18, 'slack', COLORS.miss, { dur: 0.4 });
+          break;
+        case 'jumpOk':
+          this.world.splash(h.pos, 1);
+          fx.word(e.at.x, e.at.y - 26, 'nice', COLORS.jump);
+          break;
+        case 'jumpMiss':
+          sfx.miss();
+          this.missAt = t;
+          fx.word(e.at.x, e.at.y - 26, 'let go!', COLORS.miss);
+          break;
+        case 'landed':
+          this.cleanCatch = fight.accuracy() >= 95;
+          this.startFling(t, fight.accuracy(), fight.maxCombo, true);
+          return;
+        case 'escaped':
+          this.say(`It threw the hook. This one is all ${h.sp.teaches ?? 'timing'}.`, t, 3.5);
+          this.quickStreak = 0;
+          this.last = { species: h.sp.key, quick: true, landed: false };
+          this.loseHooked(t);
+          this.fight = null;
+          this.toDrive();
+          return;
+      }
+    }
+  }
+
+  /** For the menu's small-fish test: a random ordinary fish, already on the hook. */
+  private startSmallOnly(t: number): void {
+    const kinds = POND_ORDER.filter((k) => !POND[k].fight);
+    const sp = POND[this.smallPick ?? kinds[Math.floor(this.rand() * kinds.length)]];
+    const f = forward(this.boat);
+    const side = (this.rand() - 0.5) * 80;
+    const at = { x: this.boat.pos.x + f.x * 105 - f.y * side, y: this.boat.pos.y + f.y * 105 + f.x * side };
+    const fish = makePondFish(98, at, sp.key, sp.tier, t, 0);
+    fish.state = 'hooked';
+    this.dropTrophy();
+    const model = buildCreature(sp.look);
+    model.group.scale.setScalar(TUNING.pond.showScale[sp.kind]);
+    this.world.scene.add(model.group);
+    const cm = Math.round(sp.cm[0] + (sp.cm[1] - sp.cm[0]) * this.rand());
+    this.hooked = { fish, sp, model, pos: { ...at }, from: { ...at }, cm, heading: 0, height: 0 };
+    this.flyPos = { ...at };
+    this.strikeBeat = Math.ceil(this.beatNow);
+    this.aimYaw = Math.atan2(at.y - this.boat.pos.y, at.x - this.boat.pos.x);
+    sfx.hooked();
+    this.beginSmall(at, t);
   }
 
   // ------------------------------------------------------------------ quick yank
@@ -860,9 +1039,11 @@ export class LakeScene implements Scene {
       fx.ring(s.x, s.y, 3, 18, 0.3, JCOLOR[j]);
       fx.word(s.x, s.y - 18, ['HEAVE', 'HO', 'UP', 'AND', 'IN', 'YEP'][(q.hits - 1) % 6], JCOLOR[j], { big: true, dur: 0.4 });
     };
-    for (const p of presses) {
+    void presses;
+    for (const p of this.events) {
       if (!HIT_KEYS.includes(p.key)) continue;
-      const j = q.press(p.time);
+      // A bar is held from its start and let go at its end; a dot is just a click.
+      const j = p.type === 'down' ? q.press(p.time) : q.release(p.time);
       if (j) yank(j);
       if (q.done) break;
     }
@@ -889,7 +1070,10 @@ export class LakeScene implements Scene {
     } else h.height = 2 + Math.abs(Math.sin(t * 14)) * 4;
     h.heading += dt * 9 * Math.sin(t * 17);
     this.flyPos = { ...h.pos };
-    if (q.done === 'landed') this.startFling(t, 100, q.hits, true);
+    if (q.done === 'landed') {
+      this.cleanCatch = q.clean();
+      this.startFling(t, 100, q.hits, true);
+    }
     else if (q.done === 'lost') {
       this.say('It threw the hook. Click on its rhythm: the dots sliding in show it.', t, 3.5);
       this.quickStreak = 0;
@@ -1259,7 +1443,7 @@ export class LakeScene implements Scene {
       if (cd.quick) {
         // No card for an ordinary fish: a banner, and straight back to fishing.
         this.quickStreak++;
-        const clean = !!this.quick?.clean();
+        const clean = this.cleanCatch;
         const bits = [`${cd.cm} cm`];
         if (cd.fresh) bits.push('NEW');
         if (clean) bits.push('clean');
@@ -1383,7 +1567,7 @@ export class LakeScene implements Scene {
     } else if (this.flyPos && (this.mode === 'fish' || this.mode === 'strike' || this.mode === 'quick')) {
       faceWorld = Math.atan2(this.flyPos.y - this.boat.pos.y, this.flyPos.x - this.boat.pos.x);
       tilt = this.mode === 'fish' ? -1.0 : -0.5;
-    } else if (this.hooked && (this.mode === 'fight' || this.mode === 'fling')) {
+    } else if (this.hooked && (this.mode === 'fight' || this.mode === 'fling' || this.mode === 'mini')) {
       faceWorld = Math.atan2(this.hooked.pos.y - this.boat.pos.y, this.hooked.pos.x - this.boat.pos.x);
       tilt = -0.55;
     }
@@ -1424,7 +1608,24 @@ export class LakeScene implements Scene {
     // The hooked creature.
     const h = this.hooked;
     if (h) {
-      if (this.mode === 'fight' && this.fight) {
+      if (this.mode === 'mini' && this.fight) {
+        // The little fight: the fish is wherever on the water its place on the screen is.
+        const fight = this.fight;
+        const s = fight.fishAt(t);
+        const next = w.unproject(s.x, s.y) ?? h.pos;
+        if (dist(next, h.pos) > 0.4) h.heading += angDiff(Math.atan2(next.y - h.pos.y, next.x - h.pos.x), h.heading) * Math.min(1, 14 * dt);
+        h.pos = next;
+        let lift = 0;
+        const b = fight.beat(t);
+        for (const n of fight.notes) {
+          if (n.kind !== 'jump') continue;
+          const d = (b - n.beat) / 0.8;
+          if (d >= 0 && d < 1) lift = Math.sin(d * Math.PI) * 34;
+        }
+        h.height = lift;
+        h.model.group.rotation.set(0, -h.heading, 0);
+        h.model.reveal(1);
+      } else if (this.mode === 'fight' && this.fight) {
         const fight = this.fight;
         const s = fight.fishAt(t);
         const sv = smooth(this.over);
@@ -1563,7 +1764,7 @@ export class LakeScene implements Scene {
       const mid = tip.clone().lerp(end, 0.5);
       mid.y = this.mode === 'fish' ? tip.y * 0.25 : mid.y;
       this.line3(c, tip, mid, end, color);
-    } else if (this.hooked && (this.mode === 'fight' || this.mode === 'fling')) {
+    } else if (this.hooked && (this.mode === 'fight' || this.mode === 'fling' || this.mode === 'mini')) {
       const h = this.hooked;
       const end = new THREE.Vector3(h.pos.x, h.height, h.pos.y);
       const mid = tip.clone().lerp(end, 0.5);
@@ -1641,18 +1842,34 @@ export class LakeScene implements Scene {
           circle(c, s.x, s.y, 10 + left * 34, COLORS.accent);
         }
         // Its rhythm slides in from the right: click as each dot reaches the fish.
-        for (const due of this.quick.upcoming()) {
-          const dx = (due - this.beatNow) * 26;
+        for (const u of this.quick.upcoming()) {
+          const dx = (u.beat - this.beatNow) * 26;
           if (dx > 150) break;
           const px = Math.round(s.x + 9 + Math.max(0, dx));
-          rect(c, px - 2, Math.round(s.y) - 2, 5, 5, dx < 26 ? COLORS.accent : COLORS.text);
-          rect(c, px - 1, Math.round(s.y) - 1, 3, 3, '#15161a');
+          const y0 = Math.round(s.y);
+          if (u.len > 0) {
+            // A hold: a bar as long as it lasts, with an orange end where you let go.
+            const end = Math.round(s.x + 9 + Math.max(0, (u.beat + u.len - this.beatNow) * 26));
+            rect(c, px, y0 - 2, Math.max(1, end - px), 5, u.held ? COLORS.run : '#5b4a8a');
+            rect(c, end - 2, y0 - 3, 5, 7, COLORS.jump);
+            if (!u.held) rect(c, px - 2, y0 - 3, 5, 7, COLORS.run);
+          } else {
+            rect(c, px - 2, y0 - 2, 5, 5, dx < 26 ? COLORS.accent : COLORS.text);
+            rect(c, px - 1, y0 - 1, 3, 3, '#15161a');
+          }
         }
-        const n = this.quick.pattern.length;
+        if (this.quick.holding) textC(c, 'HOLD', s.x, s.y - 26, COLORS.run);
+        const n = this.quick.total();
         for (let i = 0; i < n; i++) rect(c, Math.round(s.x - (n * 6) / 2) + i * 6, Math.round(s.y) + 16, 4, 3, i < this.quick.hits ? COLORS.good : '#15161a');
       }
     }
 
+    if (this.mode === 'mini' && this.fight && this.hooked) {
+      // Only the notes and the meter: the same things a big fight shows, and nothing else.
+      const held = input.isDown(...HIT_KEYS);
+      const following = held && dist({ x: input.x, y: input.y }, this.fight.fishAt(t)) <= F.followRadius * TUNING.pond.noteScale;
+      drawFight(c, this.fight, t, { size: 'small', held, following, heading: 0, pull: { x: 0, y: 0 }, hitAge: t - this.hitAt, flat: false, scale: TUNING.pond.noteScale });
+    }
     if (this.mode === 'fight' && this.fight && this.hooked) {
       const fight = this.fight;
       // The picture pumps: bars at top and bottom punch in on each beat, hotter with the combo.
@@ -1706,7 +1923,7 @@ export class LakeScene implements Scene {
 
     this.drawHud(c, t);
     if (this.mode === 'card' && this.card) this.drawCard(c, t);
-    if (this.mode === 'fight' || this.mode === 'card') cursor(c, input.x, input.y);
+    if (this.mode === 'fight' || this.mode === 'card' || this.mode === 'mini') cursor(c, input.x, input.y);
     else if (!overhead) cursor(c, input.x, input.y, COLORS.dim);
   }
 
@@ -1748,6 +1965,7 @@ export class LakeScene implements Scene {
           text(c, this.sling.charging ? 'let go on a beat' : this.sling.streak > 1 ? `x${this.sling.streak}` : 'hold SHIFT, let go on a beat', 96, H - 10, COLORS.dim);
         }
         textR(c, 'B: other boost', W - 6, H - 20, COLORS.dim);
+        textR(c, this.smallMode === 'mini' ? 'V: small fish, mini fight' : 'V: small fish, rhythm lane', W - 6, H - 29, COLORS.dim);
       }
     }
     let prompt = '';
@@ -1755,7 +1973,13 @@ export class LakeScene implements Scene {
     else if (this.mode === 'cast') prompt = 'CLICK on every beat. SPACE between clicks hauls.';
     else if (this.mode === 'fish') prompt = 'SPACE on the beat strips. CLICK casts again, and farther if you aim farther. W drives off.';
     if (this.mode === 'strike') prompt = 'Set the hook: CLICK on the beat the ring closes!';
-    else if (this.mode === 'quick') prompt = 'CLICK as each dot reaches the fish. Every kind has its own rhythm.';
+    else if (this.mode === 'quick') prompt = this.hooked?.sp.teaches === 'holds' ? 'HOLD the click along each bar, and LET GO at its orange end.' : 'CLICK as each dot reaches the fish.';
+    else if (this.mode === 'mini' && this.fight) {
+      const tch = this.hooked?.sp.teaches;
+      const jumpy = this.fight.notes.some((n) => n.kind === 'jump');
+      prompt = tch === 'holds' ? 'Press on the track, KEEP HOLDING, follow the fish.' : tch === 'triplets' ? 'Three quick ones on the spot, then across.' : 'Mouse onto each circle. Click as its ring closes.';
+      if (jumpy) prompt += ' Orange end: LET GO.';
+    }
     else if (this.mode === 'fight' && this.fight && pond.catches.filter((x) => POND[x.species]?.fight).length < 3) {
       const fb = this.fight.beat(t);
       const run = this.fight.notes.findIndex((n) => n.kind === 'run' && fb > n.beat - 2.5 && fb < n.end);
@@ -1803,6 +2027,10 @@ export class LakeScene implements Scene {
     if (this.botMode === 'none') return;
     const off = save.offset;
     const spb = 60 / music.timing.bpm;
+    if (this.botLetGo && t >= this.botLetGo.due - 0.004) {
+      input.release(this.botLetGo.key, this.botLetGo.due);
+      this.botLetGo = null;
+    }
     for (const r of this.botReleases.filter((r) => t >= r.at)) input.release(r.key, t);
     this.botReleases = this.botReleases.filter((r) => t < r.at);
     const tap = (key: string, when: number, hold = 0.05): void => {
@@ -1822,7 +2050,7 @@ export class LakeScene implements Scene {
       if (this.botMode !== 'loop') return;
       return;
     }
-    if (this.mode === 'fight' && this.fight) {
+    if ((this.mode === 'fight' || this.mode === 'mini') && this.fight) {
       if (this.botMode === 'fightIdle') return;
       const f = this.fight;
       const fish = f.fishAt(t);
@@ -1879,9 +2107,14 @@ export class LakeScene implements Scene {
       const nb = this.quick.nextBeat();
       if (nb !== null) {
         const due = beatTime(music.timing, nb) + off;
-        if (t >= due - 0.004 && !this.botDone.has('q' + nb)) {
+        const hold = this.quick.nextHold();
+        if (!this.quick.holding && t >= due - 0.004 && !this.botDone.has('q' + nb)) {
           this.botDone.add('q' + nb);
-          tap('KeyZ', due);
+          // A bar is held to its end and let go right on it.
+          if (hold > 0) {
+            input.press('KeyZ', due);
+            this.botLetGo = { key: 'KeyZ', due: due + hold * spb };
+          } else tap('KeyZ', due);
         }
       }
     }
@@ -1902,6 +2135,7 @@ export class LakeScene implements Scene {
       fight: this.fight ? { state: this.fight.state, hold: this.fight.hold, accuracy: this.fight.accuracy(), notes: this.fight.notes.length, combo: this.fight.maxCombo } : null,
       card: this.card ? { landed: this.card.landed, species: this.card.sp.key, quick: this.card.quick, accuracy: this.card.accuracy } : null,
       caught: pond.catches.length,
+      small: this.smallMode,
       last: this.last,
       height: this.hooked?.height ?? 0,
       fish: this.fishes.map((f) => ({ species: f.species, state: f.state })),

@@ -24,6 +24,7 @@ export class MenuScene implements Scene {
     { label: 'Go fishing', note: () => 'take the boat out', go: () => scenes.goto('pond') },
     { label: 'Monster log', note: () => `${Object.keys(tally(pond.catches)).length} of ${POND_ORDER.length} found`, go: () => scenes.goto('pondlog') },
     { label: 'Calibrate timing', note: () => (save.calibrated ? `offset ${Math.round(save.offset * 1000)} ms` : 'do this first'), go: () => scenes.goto('calibrate') },
+    { label: 'Test: small fish', note: () => 'a random ordinary fish, one after another (V switches the game)', go: () => scenes.goto('pondsmall') },
     { label: 'Test: fight a bass', note: () => 'the easy fight, straight away', go: () => scenes.goto('pondfight', { species: 'bass' }) },
     { label: 'Test: fight a monster', note: () => 'the Bogwump, straight away', go: () => scenes.goto('pondfight', { species: 'bogwump' }) },
   ];
