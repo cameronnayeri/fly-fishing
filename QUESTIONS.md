@@ -141,3 +141,11 @@ being that, which is the big piece of work in this list.
     twice as fast; at full boost the boat speed setting also goes from x1.5 to x2.5, so
     full boost covers about 3.3 times the water it does at plain throttle. Say if that is
     too much and I can make it one or the other.
+49. **Lures on the island are on L, not 1 to 4,** because 1 to 8 already jump to an area
+    there. Say if you would rather have it the other way round.
+50. **Night on the island is not as dark as the lake's** with effects on, because the
+    water glows a little by itself (so caves read). Easy to darken if you want the lantern
+    to matter more.
+51. **Fish are placed by area, not by distance.** The lake puts the big ones far from the
+    dock; the island puts each kind where it fits the area. The fishing spots are not
+    shown on the map; say if you want them marked.

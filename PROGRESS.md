@@ -5,7 +5,27 @@
 **How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or add
 `?scene=island` to the address).
 
-**New since the last build (what you asked for tonight)**
+**Newest: the island has the fishing, and day and night.** Everything from the lake mode
+works on the island: casting on the beat, stripping, setting the hook, the small fights
+and the big ones, the catch card and the log, the four lures, the boosts, and the clock
+(T skips ahead). About 250 fishing spots are spread over every area, and each area has
+its own fish:
+- Turquoise Cove and Valley Town: the everyday fish and bass.
+- Red Canyon: perch, bass, pike, and the odd Kickflipper.
+- Glow Gorge and the caves: pike and Snaggletusk; at night, Lanternjaw.
+- Frog Swamp: the Bogwump, more of them at night.
+- Blue Falls: a mix, with sturgeon. The Mountain: pike, sturgeon, Snaggletusk.
+- Sky Island: monsters only. The open sea: the big ones.
+Night darkens the sky and the water and brings out the night fish; your lantern lights
+the water round the boat.
+- **Key changes on the island:** L picks the next lure (1 to 8 still jump to an area).
+  Drag the camera with the RIGHT mouse button, since the left one casts.
+- When you slow down, the camera looks down at the water so you can aim; speed up and it
+  looks back up at the scenery.
+- The lake mode is unchanged. The island with no fishing is still there as
+  `?scene=islanddrive`.
+
+**Earlier tonight**
 - **Effects, on by default. G turns them on and off** so you can compare with the plain
   solid colors. They are: sun shadows (cliffs, trees, the boat), soft light from the sky,
   a gradient sky with a sun glow in each area's colors, water that shimmers and sparkles,
@@ -279,6 +299,16 @@ Nothing.
 
 ## Log
 
+- 2026-12-01, 11.5: the lake's fishing on the island. LakeScene takes an optional
+  IslandScene: the island drives (driveStep), handles view keys (viewKeys) and runs its
+  world and camera (follow); LakeScene does everything else and its LakeWorld becomes an
+  overlay (boat, angler, fish, line, splashes; no lake scenery or lights) added inside the
+  island scene and lifted to the boat's water height each frame, so all the lake code
+  keeps working at height 0. A new lake/place.ts lets the boat, fish and aim ask "is this
+  water" and "move out of rock" of the lake or the island. Spots: island/island-fish.ts
+  (seeded, about 250, open 3x3 water, pools per area). Only fish on the boat's own water
+  are shown and stepped. The island camera blends to the lake's overhead fight camera.
+  Night tints the island's sky, fog, light and plain water.
 - 2026-12-01, 11.4: effects toggle (G) for the island, at Cameron's request, with a pixel
   pass: src/island/island-fx.ts. The scene renders at 480/pixel into a half-float target
   with a depth texture, gets UnrealBloom at that size, then one full-screen pass snaps to

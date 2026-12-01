@@ -176,7 +176,7 @@ async function driveUntil(p, done, secs) {
   await p.close();
 }
 
-// Camera controls: Q / E swing round the boat, dragging the mouse swings and tips it,
+// Camera controls: Q / E swing round the boat, dragging with the right button swings and tips it,
 // the wheel zooms, C puts it back.
 {
   const p = await open(b, '?scene=island&fx=0&scale=1&boatspeed=1');
@@ -187,10 +187,10 @@ async function driveUntil(p, done, secs) {
   const a = await cam();
   check(a.camYaw > 0.2, `E swings the camera round (${a.camYaw.toFixed(2)})`);
   await p.mouse.move(700, 400);
-  await p.mouse.down();
+  await p.mouse.down({ button: 'right' }); // (the left button casts)
   await p.mouse.move(500, 520, { steps: 8 });
   await sleep(200);
-  await p.mouse.up();
+  await p.mouse.up({ button: 'right' });
   const d = await cam();
   check(d.camYaw > a.camYaw + 0.2 && d.camTilt > 0.1, `dragging the mouse swings and tips it (${d.camYaw.toFixed(2)}, ${d.camTilt.toFixed(2)})`);
   await p.mouse.wheel(0, 300);
@@ -201,6 +201,37 @@ async function driveUntil(p, done, secs) {
   await sleep(200);
   const c = await cam();
   check(c.camYaw === 0 && c.camTilt === 0 && c.camZoom === 1 && c.onWater, 'C puts it back behind the boat');
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
+// Fishing on the island: the lake's whole catch, from cast to card, by the fishing bot.
+{
+  const p = await open(b, '?scene=island&fx=0&scale=1&boatspeed=1&near=-1&species=bass&bot=loop&seed=4');
+  const L = () => p.evaluate(() => window.__game.islandFish.debug());
+  const a = await L();
+  check(a.spots > 150 && a.mode !== undefined, `the island has fishing spots all over it (${a.spots})`);
+  const modes = new Set();
+  let d = a;
+  for (let i = 0; i < 200 && d.mode !== 'card'; i++) {
+    await sleep(250);
+    d = await L();
+    modes.add(d.mode);
+  }
+  check(modes.has('fight'), `a cast on the island hooks the bass and fights it (${[...modes].join(', ')})`);
+  check(d.card && d.card.landed && d.card.species === 'bass', `and lands it (${JSON.stringify(d.card)})`);
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
+// Day and night on the island, with the night shift of fish.
+{
+  const p = await open(b, '?scene=island&fx=0&time=night');
+  await sleep(1500);
+  const d = await p.evaluate(() => window.__game.islandFish.debug());
+  check(d.night === true && d.part === 'night', `the island has night (${d.part})`);
+  const night = new Set(d.fish.filter((f) => f.state !== 'gone').map((f) => f.species));
+  check(night.has('bullhead') || night.has('lanternjaw'), `and night fish come out (${[...night].join(', ')})`);
   check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
   await p.close();
 }

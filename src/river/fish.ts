@@ -23,6 +23,7 @@ export interface RiverFish {
   respawnAt: number;
   bornAt: number;
   phase: number;
+  level?: number; // the height of its water, where there are heights (the island)
 }
 
 const A = TUNING.fishAI;

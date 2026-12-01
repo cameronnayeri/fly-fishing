@@ -40,9 +40,13 @@ scenes.add(lake);
 scenes.add(lake.alias('pondfight'));
 scenes.add(lake.aliasSmall('pondsmall'));
 scenes.add(new PondLogScene());
-// The painted island (?scene=island): drive around the big world. No fish there yet.
+// The island, Crescent Mountain (?scene=island), with all the lake's fishing and its day
+// and night on it. ?scene=islanddrive is the island on its own: just the driving.
 const island = new IslandScene();
+island.name = 'islanddrive';
 scenes.add(island);
+const islandFish = new LakeScene(island);
+scenes.add(islandFish);
 
 let showControls = false;
 
@@ -61,6 +65,7 @@ scenes.goto(params.scene ?? 'menu', params);
   river,
   lake,
   island,
+  islandFish,
   get scene() {
     return scenes.current?.name;
   },

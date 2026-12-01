@@ -140,3 +140,20 @@ describe('keeping the boat on the water', () => {
     }
   });
 });
+
+describe('fishing on the island', () => {
+  it('has spots in every area, each on open water, with fish that exist', async () => {
+    const { islandSpots, AREA_POOLS } = await import('../src/island/island-fish');
+    const { POND } = await import('../src/data/pond');
+    const spots = islandSpots();
+    const areas = new Set(spots.map((s) => s.area));
+    for (let a = 0; a <= 8; a++) expect(areas.has(a), `area ${a}`).toBe(true);
+    for (const s of spots) expect(deckAt(Math.floor(s.x / SQUARE), Math.floor(s.y / SQUARE), s.level)).toBe(s.level);
+    for (const pool of Object.values(AREA_POOLS)) for (const k of [...Object.keys(pool.day), ...Object.keys(pool.night)]) expect(POND[k], k).toBeDefined();
+  });
+  it('the night-only fish only come out at night', async () => {
+    const { AREA_POOLS } = await import('../src/island/island-fish');
+    const { POND } = await import('../src/data/pond');
+    for (const pool of Object.values(AREA_POOLS)) for (const k of Object.keys(pool.day)) expect((POND[k] as { nightOnly?: boolean }).nightOnly, k).toBeFalsy();
+  });
+});

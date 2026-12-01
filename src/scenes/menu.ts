@@ -22,7 +22,7 @@ export class MenuScene implements Scene {
   private sel = 0;
   private items: Item[] = [
     { label: 'Go fishing', note: () => 'take the boat out', go: () => scenes.goto('pond') },
-    { label: 'The island', note: () => 'Crescent Mountain (no fish yet)', go: () => scenes.goto('island') },
+    { label: 'The island', note: () => 'Crescent Mountain, with fishing and day and night', go: () => scenes.goto('island') },
     { label: 'Monster log', note: () => `${Object.keys(tally(pond.catches)).length} of ${POND_ORDER.length} found`, go: () => scenes.goto('pondlog') },
     { label: 'Calibrate timing', note: () => (save.calibrated ? `offset ${Math.round(save.offset * 1000)} ms` : 'do this first'), go: () => scenes.goto('calibrate') },
     { label: 'Test: small fish', note: () => 'a random ordinary fish, one after another', go: () => scenes.goto('pondsmall') },

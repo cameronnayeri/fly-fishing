@@ -361,6 +361,14 @@ the map. dont get approval from me until you complete the entire build out."
       camera and C resets it; the island starts at x2 and x1.5; the boat speed setting
       climbs with the boost (browser test).
 
+- [x] 11.5 Asked for at the gate (Cameron, 2026-12-01): "put all the fish and fishing
+      mechanics and day night cycle from the go fishing mode into the island mode, or vice
+      versa, whichever is easiest". Done by running the lake's fishing scene with the
+      island as its world (`new LakeScene(island)`, ?scene=island); ?scene=islanddrive is
+      the island alone. Fish spots all over the island, with fish by area and a night shift.
+      Done when: on the island a cast hooks, fights and lands a fish; night comes with its
+      own fish; all the island driving tests still pass inside it (browser test).
+
 **GATE 1 again. Stop.** Cameron drives Crescent Mountain. The questions: does it feel
 vertical enough, do the areas feel distinct, and which places want more in them?
 

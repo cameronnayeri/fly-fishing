@@ -583,6 +583,11 @@ export class IslandWorld {
     this.pixel = n;
   }
 
+  /** Night darkens the plain (unlit) water too; 0 day to 1 night. */
+  setNight(n: number): void {
+    this.plainWater.color.setScalar(1 - 0.6 * n);
+  }
+
   /** Effects on or off (G). */
   setEffects(on: boolean): void {
     this.fx = on;

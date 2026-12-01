@@ -238,6 +238,7 @@ export const TUNING = {
     camAhead: 260, // how far ahead of the boat it looks
     camLift: 75, // how far above the water it looks (higher tips the view up toward the cliffs and peak)
     camTilt: 0.45, // radians: the most the camera tips up to show something tall ahead
+    fishSpeed: 120, // with the fishing on: below this speed the camera eases down to look at the water, so you can aim
     trees: 2, // one tree for every this many forest squares (fewer = quicker to draw)
     mapSize: 96, // px: the little map in the corner
     worldScale: 2, // how big the world is next to the boat (0.5 = half size: everything twice as close)

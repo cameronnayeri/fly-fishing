@@ -58,6 +58,9 @@ const recall = (key: string): string | null => {
     return null;
   }
 };
+// The time of day, when the fishing runs it: what the sky and fog lean toward at dusk and at night.
+const DUSK = { sky: new THREE.Color('#e9a77c'), fog: new THREE.Color('#d9a088') };
+const NIGHT = { sky: new THREE.Color('#0d1226'), fog: new THREE.Color('#141a2c') };
 const JCOLOR: Record<Judgement, string> = { perfect: COLORS.perfect, good: COLORS.good, miss: COLORS.miss };
 const shake = (amp: number, dur?: number): void => fx.shake(Math.round(amp * TUNING.juice.amount), dur);
 const SAY: Record<BoostMode, string> = {
@@ -69,6 +72,16 @@ export class IslandScene implements Scene {
   name = 'island';
   controls = ['W / S  throttle, reverse', 'A / D  steer', 'SHIFT  boost, on the beat', 'B  switch boost (triple / sling)', 'Drive into a waterfall to climb it', '- / =  world smaller / bigger', ', / .  boat slower / faster', '1 to 8  jump to an area', 'V  high view (look around the world)', 'G  effects on / off (shadows, glow, pixels)', 'P  pixel size (with effects on)', 'Camera: drag the mouse, or Q / E', 'Mouse wheel or [ ]  camera closer / further', 'C  camera back to normal', 'R  back to the start'];
   private world: IslandWorld | null = null;
+  // When the fishing runs on the island (lake-scene.ts with an island), this scene does the
+  // driving, the world and the camera, and the fishing scene does the rest.
+  embedded = false;
+  dragKeys = ['Mouse0', 'Mouse2']; // the buttons that swing the camera (just the right one while fishing, since left casts)
+  onSay: ((s: string, secs: number) => void) | null = null;
+  private night = 0; // the time of day, set by the fishing: 0 day, 1 night
+  private glow = 0; // and the warm light of dusk and dawn, 0 to 1
+  private fov: number = TUNING.camera.fov;
+  /** 0..1: while fishing the camera looks down at the water near the boat instead of up at the scenery. */
+  lookDown = 0;
   private map: HTMLCanvasElement | null = null;
   private boat: Boat = makeBoat({ x: 0, y: 0 }, 0); // in boat space
   private scale: number = T.worldScale;
@@ -205,7 +218,9 @@ export class IslandScene implements Scene {
     this.botDone.clear();
     this.botUp = [];
     this.hopY = this.hopV = 0;
-    this.say(SAY[this.boostMode], 5);
+    this.night = this.glow = 0;
+    this.world.boat.visible = !this.embedded; // the fishing has its own boat, with the angler in it
+    if (!this.embedded) this.say(SAY[this.boostMode], 5);
     this.reset(false);
   }
 
@@ -216,6 +231,7 @@ export class IslandScene implements Scene {
   }
 
   private say(s: string, secs: number): void {
+    if (this.onSay) return this.onSay(s, secs);
     this.hint = s;
     this.hintFor = secs;
   }
@@ -352,16 +368,93 @@ export class IslandScene implements Scene {
   update(dt: number): void {
     const t = now();
     if (!music.playing) music.start();
-    this.triple.timing = music.timing;
-    this.sling.timing = music.timing;
     if (this.bot) this.botStep(t);
     const events = input.drain();
+    this.viewKeys(events, dt);
+    this.driveStep(events, dt, t);
+    this.follow(dt, t);
+  }
+
+  // ------------------------------------------------------------------ the parts the fishing uses
+
+  /** The boat (the same one the fishing moves while you fish). */
+  get boatNow(): Boat {
+    return this.boat;
+  }
+  /** The world size. */
+  get size(): number {
+    return this.scale;
+  }
+  /** The 3D world. */
+  get world3d(): IslandWorld {
+    return this.world!;
+  }
+  /** The boat's height (boat space), and how far a boost hop has it off the water. */
+  get height(): number {
+    return this.y;
+  }
+  get hop(): number {
+    return this.hopY;
+  }
+  /** On the water: not climbing, falling or flying. */
+  get floating(): boolean {
+    return !this.flight && !this.climbing && this.vy === 0;
+  }
+  /** The water's colour by day where the boat is (the lantern shows it at night). */
+  get waterColour(): string {
+    return AREAS[this.area].water;
+  }
+  get areaNow(): number {
+    return this.area;
+  }
+  get boost(): { triple: TripleBoost; sling: SlingBoost; mode: BoostMode } {
+    return { triple: this.triple, sling: this.sling, mode: this.boostMode };
+  }
+  /** Where the camera is and what it looks at, in boat space. */
+  camRig(): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
+    return { pos: this.cam.clone(), look: this.look.clone(), fov: this.fov };
+  }
+  /** The time of day, from the fishing: darkens the sky, the light and the water. */
+  setDaylight(night: number, glow: number): void {
+    this.night = night;
+    this.glow = glow;
+  }
+  /** The island's shores while fishing: only the water at the boat's own height (no
+   *  drifting or being towed over a ledge), and no boat-speed stretch. */
+  plainCollide: Collide = (p, r) => {
+    const lv = this.yw();
+    const res = pushOut(this.toWorld(p), r / this.scale, (gx, gy) => {
+      const d = deckAt(gx, gy, lv);
+      return d === null || Math.abs(d - lv) > 0.5;
+    });
+    return { pos: this.fromWorld(res.pos), hit: res.hit, n: res.n };
+  };
+  /** Is this boat-space point open water at this height (boat space), with margin to spare? */
+  waterAt(p: P, margin: number, level: number): boolean {
+    const lv = level / this.scale;
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const w = this.toWorld({ x: p.x + dx * margin, y: p.y + dy * margin });
+      const d = deckAt(Math.floor(w.x / SQUARE), Math.floor(w.y / SQUARE), lv);
+      if (d === null || Math.abs(d - lv) > 0.5) return false;
+    }
+    return true;
+  }
+
+  /** The browser tests' boost bot (?bot=boost), when the fishing is running the island. */
+  runBot(t: number): void {
+    if (this.bot) this.botStep(t);
+  }
+
+  /** Puts the boat at a boat-space point on the water there, facing `heading` (testing). */
+  placeAt(p: P, heading: number): void {
+    this.boat = makeBoat(p, heading);
+    this.reset(false);
+  }
+
+  /** Keys that only change the view: effects, pixels, the camera. Any time. */
+  viewKeys(events: Press[], dt: number): void {
     for (const p of events) {
       if (p.type !== 'down') continue;
-      if (p.key === 'KeyR') this.reset(true);
-      if (p.key === 'Minus' || p.key === 'NumpadSubtract' || p.key === 'BracketLeft') this.resize(-1);
-      if (p.key === 'Equal' || p.key === 'NumpadAdd' || p.key === 'BracketRight') this.resize(1);
-      if (/^Digit[1-8]$/.test(p.key)) this.jumpTo(Number(p.key.slice(5)));
       if (p.key === 'KeyV') this.high = !this.high;
       if (p.key === 'KeyG') {
         this.fx = !this.fx;
@@ -383,6 +476,22 @@ export class IslandScene implements Scene {
         this.camZoom = 1;
         this.camFlash = 1.5;
       }
+    }
+    this.fxFlash = Math.max(0, this.fxFlash - dt);
+    this.camFlash = Math.max(0, this.camFlash - dt);
+    this.steerCamera(dt);
+  }
+
+  /** Driving: the dials, the area keys, the boost, the boat on the water, waterfalls, throws. */
+  driveStep(events: Press[], dt: number, t: number): void {
+    this.triple.timing = music.timing;
+    this.sling.timing = music.timing;
+    for (const p of events) {
+      if (p.type !== 'down') continue;
+      if (p.key === 'KeyR') this.reset(true);
+      if (p.key === 'Minus' || p.key === 'NumpadSubtract') this.resize(-1);
+      if (p.key === 'Equal' || p.key === 'NumpadAdd') this.resize(1);
+      if (/^Digit[1-8]$/.test(p.key)) this.jumpTo(Number(p.key.slice(5)));
       if (p.key === 'Comma') this.repace(-1);
       if (p.key === 'Period') this.repace(1);
       if (p.key === 'KeyB') {
@@ -400,9 +509,6 @@ export class IslandScene implements Scene {
     }
     this.flash = Math.max(0, this.flash - dt);
     this.paceFlash = Math.max(0, this.paceFlash - dt);
-    this.fxFlash = Math.max(0, this.fxFlash - dt);
-    this.camFlash = Math.max(0, this.camFlash - dt);
-    this.steerCamera(dt);
     this.hintFor = Math.max(0, this.hintFor - dt);
     const throttle = (input.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (input.isDown('KeyS', 'ArrowDown') ? 1 : 0);
     const steer = (input.isDown('KeyD', 'ArrowRight') ? 1 : 0) - (input.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
@@ -423,7 +529,6 @@ export class IslandScene implements Scene {
       }
     }
     this.checkLaunchers();
-    this.world!.tick(t);
 
     // The motor putts on the half beat while the throttle is on, like on the lake;
     // boosting, it doubles up to sixteenths.
@@ -435,6 +540,11 @@ export class IslandScene implements Scene {
     const q = Math.floor(beatNow * 4);
     if (this.boat.boosting && q % 2 === 1 && q !== this.lastQuarter) sfx.putt();
     this.lastQuarter = q;
+  }
+
+  /** The world's clock, which area you are in, its colours, and the camera. */
+  follow(dt: number, t: number): void {
+    this.world!.tick(t);
     const w = this.toWorld(this.boat.pos);
     const gx = Math.floor(w.x / SQUARE), gy = Math.floor(w.y / SQUARE);
     this.area = areaAt(gx, gy, this.yw());
@@ -533,7 +643,11 @@ export class IslandScene implements Scene {
     L.near += (want.near - L.near) * k;
     L.far += (want.far - L.far) * k;
     L.light += (want.light - L.light) * k;
-    this.world!.setLook(L.sky, L.fog, L.near * this.scale, L.far * this.scale, L.light);
+    // the time of day, when the fishing is running it: dusk warms it, night darkens it
+    const sky = L.sky.clone().lerp(DUSK.sky, this.glow * 0.5).lerp(NIGHT.sky, this.night * 0.92);
+    const fog = L.fog.clone().lerp(DUSK.fog, this.glow * 0.4).lerp(NIGHT.fog, this.night * 0.85);
+    this.world!.setLook(sky, fog, L.near * this.scale, L.far * this.scale, L.light * (1 - 0.65 * this.night));
+    this.world!.setNight(this.night);
   }
 
   /** Notches the camera closer (-1) or further (+1). */
@@ -549,7 +663,7 @@ export class IslandScene implements Scene {
       this.camYaw += swing * C.swingSpeed * dt;
       this.camFlash = 1.5;
     }
-    const dragging = input.isDown('Mouse0', 'Mouse2');
+    const dragging = input.isDown(...this.dragKeys);
     if (dragging && this.dragFrom) {
       this.camYaw -= (input.x - this.dragFrom.x) * C.dragSwing;
       this.camTiltBy += (input.y - this.dragFrom.y) * C.dragTilt;
@@ -616,12 +730,13 @@ export class IslandScene implements Scene {
         if (gx < 0 || gy < 0 || gx >= SIZE || gy >= SIZE) break;
         ang = Math.max(ang, Math.atan2(Math.max(TOP[gy * SIZE + gx], HGT[gy * SIZE + gx]) * STEP - this.yw(), d));
       }
-      const want = Math.min(T.camTilt, ang * 0.55);
+      const want = Math.min(T.camTilt, ang * 0.55) * (1 - this.lookDown);
       this.pitch += (want - this.pitch) * Math.min(1, dt * 1.5);
-      this.look.set(p.x + f.x * T.camAhead, this.y + T.camLift + (T.camBack + T.camAhead) * Math.tan(this.pitch), p.y + f.y * T.camAhead);
+      this.look.set(p.x + f.x * T.camAhead, this.y + T.camLift * (1 - this.lookDown) + (T.camBack + T.camAhead) * Math.tan(this.pitch), p.y + f.y * T.camAhead);
     }
     const fast = Math.max(0, (this.boat.speed - B.maxSpeed) / (topSpeed(B.boostLevels) - B.maxSpeed));
-    w.aim(this.cam, this.look, TUNING.camera.fov + TUNING.camera.boostFov * Math.min(1, air ? 1 : fast));
+    this.fov = TUNING.camera.fov + TUNING.camera.boostFov * Math.min(1, air ? 1 : fast);
+    w.aim(this.cam, this.look, this.fov);
     const tilt = air ? Math.max(-0.5, Math.min(0.5, this.vy / 2000)) : this.vy < -50 ? -0.25 : this.climbing ? 0.45 : 0;
     w.placeBoat(p, this.y + this.hopY, this.boat.heading, tilt);
   }
@@ -743,10 +858,13 @@ export class IslandScene implements Scene {
   }
 
   draw(c: Ctx): void {
-    // The corner map, with the boat on it.
-    const m = T.mapSize;
-    const x0 = 6;
-    const y0 = H - m - 6;
+    // The corner map, with the boat on it. (Bottom right, and smaller, while fishing: the
+    // fishing has the boost meter bottom left and the time of day top right.)
+    const emb = this.embedded;
+    const m = emb ? 72 : T.mapSize;
+    const x0 = emb ? W - m - 6 : 6;
+    const y0 = emb ? H - m - 30 : H - m - 6;
+    const top = emb ? 34 : 0; // the lines down the right side start lower while fishing
     rect(c, x0 - 1, y0 - 1, m + 2, m + 2, COLORS.panelEdge);
     c.imageSmoothingEnabled = false;
     if (this.map) c.drawImage(this.map, x0, y0, m, m);
@@ -757,22 +875,23 @@ export class IslandScene implements Scene {
     rect(c, Math.round(bx + f.x * 3) - 1, Math.round(by + f.y * 3) - 1, 2, 2, COLORS.text);
     frame(c, Math.round(bx) - 2, Math.round(by) - 2, 5, 5, COLORS.miss);
 
-    text(c, AREA_NAMES[this.area], 8, 8, COLORS.accent);
-    if (this.landmark) text(c, this.landmark, 8, 18, COLORS.text);
+    text(c, AREA_NAMES[this.area], emb ? 6 : 8, emb ? 38 : 8, COLORS.accent);
+    if (this.landmark) text(c, this.landmark, emb ? 6 : 8, emb ? 48 : 18, COLORS.text);
     const gx = Math.floor(at.x / SQUARE);
     const gy = Math.floor(at.y / SQUARE);
-    textR(c, `square ${gx},${gy}  height ${Math.round(this.yw() / STEP)}`, 474, 8, COLORS.dim);
+    textR(c, `square ${gx},${gy}  height ${Math.round(this.yw() / STEP)}`, 474, top + 8, COLORS.dim);
     const size = `world size x${this.scale}`;
-    textR(c, this.flash > 0 ? `${size}   - smaller   = bigger` : size, 474, 18, this.flash > 0 ? COLORS.accent : COLORS.dim);
+    textR(c, this.flash > 0 ? `${size}   - smaller   = bigger` : size, 474, top + 18, this.flash > 0 ? COLORS.accent : COLORS.dim);
     const live = this.paceNow();
     const pace = `boat speed x${this.pace}${live > this.pace + 0.05 ? `  (x${live.toFixed(1)} boosting)` : ''}`;
-    textR(c, this.paceFlash > 0 ? `${pace}   , slower   . faster` : pace, 474, 28, this.paceFlash > 0 ? COLORS.accent : COLORS.dim);
+    textR(c, this.paceFlash > 0 ? `${pace}   , slower   . faster` : pace, 474, top + 28, this.paceFlash > 0 ? COLORS.accent : COLORS.dim);
     const streak = this.boostMode === 'triple' ? this.triple.streak : this.sling.streak;
-    textR(c, `boost: ${this.boostMode}${streak > 1 ? '  x' + streak : ''}   B switches`, 474, 38, COLORS.dim);
-    textR(c, `effects ${this.fx ? 'on   pixels x' + this.pixel : 'off'}${this.fxFlash > 0 ? '   G, P switch' : ''}`, 474, 48, this.fxFlash > 0 ? COLORS.accent : COLORS.dim);
+    if (!emb) textR(c, `boost: ${this.boostMode}${streak > 1 ? '  x' + streak : ''}   B switches`, 474, 38, COLORS.dim);
+    textR(c, `effects ${this.fx ? 'on   pixels x' + this.pixel : 'off'}${this.fxFlash > 0 ? '   G, P switch' : ''}`, 474, top + (emb ? 38 : 48), this.fxFlash > 0 ? COLORS.accent : COLORS.dim);
     if (this.camFlash > 0 || this.camYaw || this.camTiltBy || this.camZoom !== 1) {
-      textR(c, `camera moved${this.camFlash > 0 ? '   C puts it back' : ''}`, 474, 58, this.camFlash > 0 ? COLORS.accent : COLORS.dim);
+      textR(c, `camera moved${this.camFlash > 0 ? '   C puts it back' : ''}`, 474, top + (emb ? 48 : 58), this.camFlash > 0 ? COLORS.accent : COLORS.dim);
     }
+    if (emb) return; // the fishing draws its own hints and effects
     if (this.hintFor > 0) textC(c, this.hint, (W + T.mapSize + 12) / 2, H - 22, COLORS.text); // centred beside the corner map
     fx.draw(c);
   }

@@ -128,6 +128,7 @@ export interface Spot {
   pool: Record<string, number>;
   walled?: boolean; // in the lagoon: it only goes for a fly cast from inside the wall
   night?: Record<string, number>; // what turns up here at night, if that is different ({} = nothing)
+  level?: number; // the height of its water (the island has heights; the lake is all at 0)
 }
 
 /** What can turn up at a spot right now. An empty pool means nothing lives there at this time of day. */

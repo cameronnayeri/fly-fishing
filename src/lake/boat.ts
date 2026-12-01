@@ -6,7 +6,7 @@
 
 import { TUNING } from '../tuning';
 import type { P } from '../core/geom';
-import { pushOut } from '../data/lake';
+import { place } from './place';
 
 export interface Boat {
   pos: P;
@@ -48,7 +48,7 @@ export function shove(b: Boat, amount: number, cap: number = B.boostSpeed): void
  * does anything going forward. `collide` is the lake's shore and rocks unless another
  * world passes its own. Returns true if it bumped into something.
  */
-export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, gear = 0, coast: number = B.coast, collide: Collide = pushOut): boolean {
+export function driveBoat(b: Boat, throttle: number, steer: number, dt: number, surge = 1, extraDrag = 0, gear = 0, coast: number = B.coast, collide: Collide = (p, r) => place.collide(p, r)): boolean {
   const g = throttle > 0 ? Math.max(0, Math.min(1, gear / B.boostLevels)) : 0;
   b.boosting = g > 0;
   const before = b.speed;
@@ -107,7 +107,7 @@ export function towBoat(b: Boat, face: P | null, dt: number): boolean {
   b.vel.x *= k;
   b.vel.y *= k;
   const next = { x: b.pos.x + b.vel.x * dt, y: b.pos.y + b.vel.y * dt };
-  const res = pushOut(next, B.radius);
+  const res = place.collide(next, B.radius);
   b.pos = res.pos;
   let bonk = false;
   if (res.hit) {
@@ -137,7 +137,7 @@ export function towBoat(b: Boat, face: P | null, dt: number): boolean {
 export function flyBoat(b: Boat, dt: number, height: number): boolean {
   const f = forward(b);
   const next = { x: b.pos.x + f.x * b.speed * dt, y: b.pos.y + f.y * b.speed * dt };
-  const res = pushOut(next, B.radius, height);
+  const res = place.collide(next, B.radius, height);
   b.pos = res.pos;
   b.vel = { x: f.x * b.speed, y: f.y * b.speed };
   if (res.hit) {

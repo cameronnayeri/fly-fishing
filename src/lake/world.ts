@@ -82,12 +82,21 @@ export class LakeWorld {
   private q = new THREE.Quaternion();
   private sc = new THREE.Vector3();
 
-  constructor() {
-    const s = this.scene;
-    s.background = new THREE.Color(C.sky);
-    s.add(this.ambient);
-    this.sun.position.set(-300, 600, 200);
-    s.add(this.sun);
+  /**
+   * `overlay`: just the boat, the angler, the fish, the line and the splashes, with no lake,
+   * sky or lights, to sit inside another world (the island). Its water is at height 0; the
+   * other world moves this whole scene up or down to the water the boat is on.
+   */
+  constructor(readonly overlay = false) {
+    // In an overlay the lake scenery is built (other code reads it) but never shown.
+    const s = overlay ? new THREE.Group() : this.scene;
+    const top = this.scene;
+    if (!overlay) {
+      top.background = new THREE.Color(C.sky);
+      top.add(this.ambient);
+      this.sun.position.set(-300, 600, 200);
+      top.add(this.sun);
+    }
 
     const down = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.rotateX(-Math.PI / 2);
     this.water = new THREE.Mesh(down(new THREE.CircleGeometry(LAKE_R + 6, 64)), this.mats.water);
@@ -186,6 +195,7 @@ export class LakeWorld {
     this.glints.frustumCulled = false;
     s.add(this.glints);
     this.pulseWater(0, { x: 0, y: 0 });
+    // Everything from here on is shown in an overlay too.
 
     // Splashes: a pool of droplets that fly and fall, and rings that spread on the water.
     const dropGeo = new THREE.BoxGeometry(2.6, 2.6, 2.6);
@@ -193,7 +203,7 @@ export class LakeWorld {
     for (let i = 0; i < 800; i++) {
       const m = new THREE.Mesh(dropGeo, dropMat);
       m.visible = false;
-      s.add(m);
+      top.add(m);
       this.drops.push({ m, v: new THREE.Vector3(), live: false });
     }
     const ringGeo = down(new THREE.RingGeometry(0.8, 1, 18));
@@ -201,7 +211,7 @@ export class LakeWorld {
       const m = new THREE.Mesh(ringGeo, flat(C.spray));
       m.visible = false;
       m.position.y = 0.35;
-      s.add(m);
+      top.add(m);
       this.rings.push({ m, r0: 1, r1: 1, age: 0, dur: 1, live: false });
     }
 
@@ -247,12 +257,12 @@ export class LakeWorld {
     this.angler.add(this.rod);
     const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 50, 5).translate(0, 25, 0), lambert(C.rod));
     this.rod.add(rodMesh);
-    s.add(this.boat);
+    top.add(this.boat);
 
     this.lampPool = new THREE.Mesh(down(new THREE.CircleGeometry(TUNING.day.lampRadius, 24)), this.mats.pool);
     this.lampPool.position.y = 0.12;
     this.lampPool.visible = false;
-    s.add(this.lampPool);
+    top.add(this.lampPool);
 
     // Stars and a moon on a dome that travels with the camera.
     const star = flat('#e8edf7');
@@ -268,16 +278,16 @@ export class LakeWorld {
     moon.position.set(-5200, 4200, -7600);
     this.sky.add(moon);
     this.sky.visible = false;
-    s.add(this.sky);
+    top.add(this.sky);
 
     this.boatShadow = new THREE.Mesh(down(new THREE.CircleGeometry(1, 12)).scale(22, 1, 10), flat('#2a4d60'));
     this.boatShadow.visible = false;
-    s.add(this.boatShadow);
+    top.add(this.boatShadow);
 
     // The lure on the line. Its color changes with the lure picked.
     this.fly = new THREE.Mesh(new THREE.SphereGeometry(2.6, 6, 5), flat(C.fly));
     this.fly.visible = false;
-    s.add(this.fly);
+    top.add(this.fly);
   }
 
   /**
@@ -287,7 +297,7 @@ export class LakeWorld {
    */
   setTime(night: number, glow: number, tint: THREE.Color | null, tintAmount: number, boat: P, cam: THREE.Vector3): void {
     const pick = (key: keyof typeof DAY, out: THREE.Color): THREE.Color => out.set(DAY[key]).lerp(this.tmp.set(GLOW[key]), glow).lerp(this.tmp.set(NIGHT[key]), night);
-    pick('sky', this.scene.background as THREE.Color);
+    if (this.scene.background) pick('sky', this.scene.background as THREE.Color);
     pick('water', this.mats.water.color);
     if (tint && tintAmount > 0) this.mats.water.color.lerp(this.tmp.copy(tint).multiplyScalar(1 - 0.6 * night), tintAmount);
     pick('sand', this.mats.sand.color);
@@ -304,6 +314,11 @@ export class LakeWorld {
     this.mats.pool.color.copy(this.mats.water.color).lerp(this.tmp.set(LAMP), night * 0.6);
     this.sky.visible = night > 0.35;
     this.sky.position.copy(cam);
+  }
+
+  /** The lantern's pool of light in another color (the island's water, as it looks by day). */
+  tintLamp(color: THREE.Color): void {
+    this.mats.pool.color.copy(color);
   }
 
   /** `k` is 0..1+: how hard the water is surging this instant. `around` is where the boat is. */
@@ -422,7 +437,8 @@ export class LakeWorld {
 
   /** World position of the rod tip. */
   rodTip(): THREE.Vector3 {
-    this.boat.updateMatrixWorld(true);
-    return this.rod.localToWorld(new THREE.Vector3(0, 50, 0));
+    this.scene.updateMatrixWorld(true);
+    // (less the overlay's own lift, so it is in the same units as everything else here)
+    return this.rod.localToWorld(new THREE.Vector3(0, 50, 0)).sub(this.scene.position);
   }
 }

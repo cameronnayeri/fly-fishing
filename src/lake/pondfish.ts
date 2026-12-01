@@ -6,7 +6,7 @@
 import { TUNING } from '../tuning';
 import { dist, type P } from '../core/geom';
 import type { Size } from '../data/fish';
-import { inLake } from '../data/lake';
+import { place } from './place';
 import type { RiverFish } from '../river/fish';
 
 export type PondFish = RiverFish;
@@ -37,7 +37,7 @@ function moveToward(f: PondFish, to: P, speed: number, dt: number): number {
   if (d < 0.01) return 0;
   const step = Math.min(d, speed * dt);
   const next = { x: f.pos.x + ((to.x - f.pos.x) * step) / d, y: f.pos.y + ((to.y - f.pos.y) * step) / d };
-  if (inLake(next, 4)) f.pos = next;
+  if (place.inWater(next, 4, f.level)) f.pos = next;
   return d - step;
 }
 

@@ -21,7 +21,7 @@ import { music } from '../core/music';
 import { save } from '../core/save';
 import { scenes, type Params, type Scene } from '../core/scenes';
 import { H, W } from '../core/screen';
-import { BOAT_CLEAR, FIELD, inLagoon, inLake, MINI_FIELD, NET, poolFor, RAMPS, ROCKS, SPOTS, START } from '../data/lake';
+import { BOAT_CLEAR, FIELD, inLagoon, MINI_FIELD, NET, poolFor, RAMPS, ROCKS, SPOTS, START } from '../data/lake';
 import { clockText, dayPhase, glow, isNight, nextPart, nightness, partOf } from './daylight';
 import { noteStart } from '../fight/patterns';
 import { miniCfg, POND, POND_ORDER, TRICKS, type PondSpecies } from '../data/pond';
@@ -40,6 +40,10 @@ import { buildCreature, buildShadow, type Creature } from './creature';
 import { makePondFish, stepPondFish, type PondFish } from './pondfish';
 import { persistPond, pond, tally } from './pond-save';
 import { LakeWorld, type Rig } from './world';
+import { place, usePlace } from './place';
+import type { IslandScene } from '../island/island-scene';
+import { AREA_POOLS, islandSpots, type IsleSpot } from '../island/island-fish';
+import { type Spot } from '../data/lake';
 
 type Mode = 'drive' | 'cast' | 'shoot' | 'fish' | 'strike' | 'mini' | 'fight' | 'fling' | 'card';
 
@@ -87,6 +91,14 @@ interface Hooked {
 
 export class LakeScene implements Scene {
   name = 'pond';
+  // On the island (the island's driving, world and camera, with all of this fishing on it),
+  // or on the lake when there is no island.
+  private isle: IslandScene | null = null;
+  private spots: Spot[] = SPOTS;
+  private isleSpots: IsleSpot[] = [];
+  private spotScale = 0; // the world size the island's spots were laid out at
+  private rootY = 0; // on the island: the height of the water the boat is on (boat space)
+  private liftY = 0; // and how far above it the boat is (climbing, falling, flying, hopping)
   controls = [
     'W / S  throttle and reverse',
     'Ramps: hit one fast to jump. More speed, more beats in the air',
@@ -108,7 +120,21 @@ export class LakeScene implements Scene {
     'Orange end: LET GO as the fish jumps',
   ];
 
-  private world = new LakeWorld();
+  private world: LakeWorld;
+
+  constructor(isle: IslandScene | null = null) {
+    this.isle = isle;
+    this.world = new LakeWorld(!!isle);
+    if (isle) {
+      this.name = 'island';
+      this.controls = [
+        ...isle.controls.filter((k) => !k.startsWith('Camera: drag')),
+        'Camera: drag with the RIGHT mouse button, or Q / E',
+        ...this.controls.filter((k) => !k.startsWith('1 2 3 4') && !k.startsWith('Ramps') && !k.startsWith('In the air') && !k.startsWith('SHIFT') && !k.startsWith('  TRIPLE') && !k.startsWith('  SLING') && !k.startsWith('W / S') && !k.startsWith('A / D')),
+        'L  next lure (each helps in the fight)',
+      ];
+    }
+  }
   private boat: Boat = makeBoat(START.pos, START.heading);
   private fishes: PondFish[] = [];
   private shadows: (THREE.Group | null)[] = [];
@@ -253,8 +279,47 @@ export class LakeScene implements Scene {
     return this.view3d();
   }
 
+  /** On the island, the island draws the frame (with this scene's boat and fish inside it). */
+  render(renderer: THREE.WebGLRenderer): boolean {
+    return this.isle ? this.isle.render(renderer) : false;
+  }
+
   private view3d(): { scene: THREE.Scene; camera: THREE.Camera } {
+    if (this.isle) return { scene: this.isle.world3d.scene, camera: this.isle.world3d.camera };
     return { scene: this.world.scene, camera: this.world.camera };
+  }
+
+  /** On the island: lays the fishing spots out at the current world size. */
+  private layOutSpots(t: number): void {
+    const isle = this.isle!;
+    const k = isle.size;
+    if (!this.isleSpots.length) this.isleSpots = islandSpots();
+    this.spots = this.isleSpots.map((s) => ({ home: { x: s.x * k, y: s.y * k }, pool: AREA_POOLS[s.area].day, night: AREA_POOLS[s.area].night, level: s.level * k }));
+    this.spotScale = k;
+    for (const sh of this.shadows) if (sh) this.world.scene.remove(sh);
+    this.shadows = [];
+    this.shadowKey = [];
+    this.empty.clear();
+    this.fishes = this.spots.map((s, i) => this.spawn(i, t, poolFor(s, this.night)));
+  }
+
+  /** On the island: the water at the boat's height, and the rest of the island from the island scene. */
+  private enterIsland(params: Params): void {
+    const isle = this.isle!;
+    isle.embedded = true;
+    isle.dragKeys = ['Mouse2'];
+    isle.onSay = (s, secs) => this.say(s, now(), secs);
+    isle.enter(params);
+    const w = isle.world3d;
+    if (this.world.scene.parent !== w.scene) w.scene.add(this.world.scene);
+    usePlace({
+      inWater: (p, margin, level) => isle.waterAt(p, margin, level ?? this.rootY),
+      collide: (p, r) => isle.plainCollide(p, r),
+    });
+    this.boat = isle.boatNow;
+    this.camYaw = this.boat.heading;
+    this.rootY = isle.height;
+    this.liftY = 0;
   }
 
   enter(params: Params): void {
@@ -302,15 +367,18 @@ export class LakeScene implements Scene {
     this.night = isNight(this.phase);
     this.tintAmt = 0;
     this.empty.clear();
-    this.fishes = SPOTS.map((s, i) => this.spawn(i, t, poolFor(s, this.night)));
+    if (this.isle) {
+      this.enterIsland(params);
+      this.layOutSpots(t);
+    } else this.fishes = this.spots.map((s, i) => this.spawn(i, t, poolFor(s, this.night)));
     this.fightOnly = params.fightOnly ?? null;
     // The fight test starts out in open water, well away from the shore.
-    if (this.fightOnly) this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
+    if (this.fightOnly && !this.isle) this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
     this.pendingFight = this.fightOnly;
     this.smallOnly = params.smallOnly === '1';
     this.smallPick = params.species && POND[params.species] && !POND[params.species].fight ? params.species : null;
     this.smallGap = 0;
-    if (this.smallOnly) this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
+    if (this.smallOnly && !this.isle) this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
     this.jump = null;
     this.airY = 0;
     this.climb = 0;
@@ -319,7 +387,7 @@ export class LakeScene implements Scene {
     this.maxAir = 0;
     this.jumps = 0;
     this.lastJump = null;
-    if (params.ramp !== undefined && RAMPS[Number(params.ramp)]) {
+    if (params.ramp !== undefined && RAMPS[Number(params.ramp)] && !this.isle) {
       // Testing: line up in front of a ramp.
       const m = RAMPS[Number(params.ramp)];
       const back = Number(params.back ?? 140);
@@ -332,7 +400,8 @@ export class LakeScene implements Scene {
     this.botReleases = [];
     this.botSpot = -1;
     input.botDriving = this.botMode !== 'none';
-    if (params.near !== undefined) {
+    if (params.near !== undefined && this.isle) this.nearIsland(params, t);
+    else if (params.near !== undefined) {
       // Testing: start beside one spot, with a chosen creature living there.
       const i = clamp(Number(params.near) || 0, 0, SPOTS.length - 1);
       const home = SPOTS[i].home;
@@ -343,7 +412,7 @@ export class LakeScene implements Scene {
     }
     this.mode = 'drive';
     this.toDrive();
-    this.say('W A S D drives, SHIFT on the beat boosts. Slow down, aim, CLICK on the beat to cast.', t, 9);
+    this.say(this.isle ? 'Drive anywhere. Fish are in every area, different ones in each. Slow down, aim, CLICK on the beat to cast.' : 'W A S D drives, SHIFT on the beat boosts. Slow down, aim, CLICK on the beat to cast.', t, 9);
     this.syncWorld(t, 0);
   }
 
@@ -356,12 +425,58 @@ export class LakeScene implements Scene {
     music.stop();
     input.botDriving = false;
     this.botMode = 'none';
+    if (this.isle) {
+      usePlace(null);
+      this.isle.exit();
+      // hand the island back as it was, for driving on its own
+      this.isle.world3d.scene.remove(this.world.scene);
+      this.isle.embedded = false;
+      this.isle.dragKeys = ['Mouse0', 'Mouse2'];
+      this.isle.onSay = null;
+      this.isle.lookDown = 0;
+      this.isle.setDaylight(0, 0);
+    }
+  }
+
+  /** Testing on the island: start beside spot `near` (or the spot nearest the start, for near=-1), with a chosen creature there. */
+  private nearIsland(params: Params, t: number): void {
+    let i = Number(params.near);
+    if (!(i >= 0)) {
+      let best = Infinity;
+      this.spots.forEach((s, k) => {
+        const d = dist(s.home, this.boat.pos) + Math.abs((s.level ?? 0) - this.rootY) * 50;
+        if (d < best) {
+          best = d;
+          i = k;
+        }
+      });
+    }
+    i = clamp(i, 0, this.spots.length - 1);
+    const s = this.spots[i];
+    const home = s.home;
+    // somewhere on its water, a cast away, facing it
+    for (let a = 0; a < 16; a++) {
+      const ang = (a / 16) * Math.PI * 2;
+      const p = { x: home.x + Math.cos(ang) * 130, y: home.y + Math.sin(ang) * 130 };
+      if (!this.isle!.waterAt(p, B.radius + 4, s.level ?? 0)) continue;
+      this.isle!.placeAt(p, Math.atan2(home.y - p.y, home.x - p.x));
+      break;
+    }
+    this.boat = this.isle!.boatNow;
+    this.rootY = this.isle!.height;
+    this.camYaw = this.boat.heading;
+    if (params.species && POND[params.species]) {
+      this.fishes[i] = makePondFish(i, home, params.species, POND[params.species].tier, t, 0);
+      this.fishes[i].level = s.level;
+    }
+    this.botSpot = i;
   }
 
   private spawn(i: number, t: number, pool: Record<string, number>): PondFish {
     if (Object.keys(pool).length === 0) {
       // Nothing lives here at this time of day. Look again in a few seconds.
-      const none = makePondFish(i, SPOTS[i].home, 'bluegill', 'small', t, 0);
+      const none = makePondFish(i, this.spots[i].home, 'bluegill', 'small', t, 0);
+      none.level = this.spots[i].level;
       none.state = 'gone';
       none.respawnAt = t + 3;
       this.empty.add(i);
@@ -369,7 +484,9 @@ export class LakeScene implements Scene {
     }
     this.empty.delete(i);
     const key = pickWeighted(this.rand, pool);
-    return makePondFish(i, SPOTS[i].home, key, POND[key].tier, t, this.rand() * Math.PI * 2);
+    const f = makePondFish(i, this.spots[i].home, key, POND[key].tier, t, this.rand() * Math.PI * 2);
+    f.level = this.spots[i].level;
+    return f;
   }
 
   /** The time of day: moves on with the music, T skips ahead, and the fish change shift. */
@@ -388,7 +505,7 @@ export class LakeScene implements Scene {
       // Shift change: wherever the night has different fish from the day, the ones there
       // now swim off (unless they are on the line) and the other shift turns up.
       this.fishes.forEach((f, i) => {
-        if (!SPOTS[i]?.night) return;
+        if (!this.spots[i]?.night) return;
         if (f.state === 'hooked' || f.state === 'strike' || f.state === 'follow') return;
         if (f.state !== 'gone') this.world.splash(f.pos, 0.8);
         f.state = 'gone';
@@ -408,6 +525,15 @@ export class LakeScene implements Scene {
   update(dt: number): void {
     const t = now();
     if (!music.playing) music.start();
+    if (this.isle) {
+      // The island's boat and boost are this scene's boat and boost.
+      if (this.isle.size !== this.spotScale && this.mode === 'drive') this.layOutSpots(t);
+      this.boat = this.isle.boatNow;
+      const bo = this.isle.boost;
+      this.triple = bo.triple;
+      this.sling = bo.sling;
+      this.boostMode = bo.mode;
+    }
     this.cast.timing = music.timing;
     this.triple.timing = music.timing;
     this.sling.timing = music.timing;
@@ -447,13 +573,16 @@ export class LakeScene implements Scene {
       this.startFightOnly(key, t);
     }
     this.botStep(t);
+    if (this.isle && this.mode === 'drive') this.isle.runBot(t);
     const events = input.drain();
     this.events = events;
     const presses = events.filter((p) => p.type === 'down');
     // 1 to 4 picks a lure, any time you are not in a fight.
+    if (this.isle) this.isle.viewKeys(events, dt); // effects, pixels and the camera, any time
     if (this.mode === 'drive' || this.mode === 'fish' || this.mode === 'cast') {
       for (const p of presses) {
-        const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(p.key);
+        // (on the island 1 to 8 jump to an area, so L steps through the lures instead)
+        const i = this.isle ? (p.key === 'KeyL' ? (LURES.indexOf(this.lure) + 1) % LURES.length : -1) : ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(p.key);
         if (i < 0 || LURES[i] === this.lure) continue;
         this.lure = LURES[i];
         try {
@@ -474,7 +603,8 @@ export class LakeScene implements Scene {
 
     switch (this.mode) {
       case 'drive':
-        this.updateDrive(presses, t, dt);
+        if (this.isle) this.updateIsleDrive(presses, t, dt);
+        else this.updateDrive(presses, t, dt);
         break;
       case 'cast': {
         driveBoat(this.boat, 0, 0, dt, 1, B.castDrag);
@@ -521,10 +651,10 @@ export class LakeScene implements Scene {
     const half = Math.floor(this.beatNow * 2);
     if (half !== this.lastHalf) {
       this.lastHalf = half;
-      if (this.mode === 'drive' && this.throttle() !== 0) sfx.putt();
+      if (this.mode === 'drive' && this.throttle() !== 0 && !this.isle) sfx.putt(); // (the island does its own)
     }
     // Boosting, it doubles up to sixteenths.
-    if (this.mode === 'drive' && this.boat.boosting && Math.floor(this.beatNow * 4) % 2 === 1 && Math.floor(this.beatNow * 4) !== this.lastQuarter) sfx.putt();
+    if (this.mode === 'drive' && !this.isle && this.boat.boosting && Math.floor(this.beatNow * 4) % 2 === 1 && Math.floor(this.beatNow * 4) !== this.lastQuarter) sfx.putt();
     this.lastQuarter = Math.floor(this.beatNow * 4);
     void spb;
     this.updateCamera(dt);
@@ -561,7 +691,31 @@ export class LakeScene implements Scene {
     // Pointing above the horizon means "as far as it goes", in that direction.
     const reach = hit ? clamp(d, TUNING.pond.minLine, cap) : cap;
     this.target = { x: this.boat.pos.x + u.x * reach, y: this.boat.pos.y + u.y * reach };
-    this.targetOk = inLake(this.target, 3);
+    this.targetOk = place.inWater(this.target, 3);
+  }
+
+  /** Driving on the island: the island drives (waterfalls, throws, the dials); this casts. */
+  private updateIsleDrive(presses: Press[], t: number, dt: number): void {
+    const isle = this.isle!;
+    const was = this.boat.boosting;
+    isle.driveStep(this.events, dt, t);
+    this.boat = isle.boatNow;
+    if (isle.floating) this.wake(dt, was);
+    for (const p of presses) {
+      if (p.key !== 'Mouse0') continue;
+      if (!isle.floating) break;
+      if (Math.abs(this.boat.speed) > B.castSpeed) {
+        sfx.nope();
+        this.say('Ease off the throttle to cast.', t, 1.6);
+      } else if (!this.targetOk) {
+        sfx.nope();
+        this.say('Aim at open water.', t, 1.6);
+      } else {
+        this.dropTrophy();
+        this.onStroke(this.cast.press(p.time, this.castDist()), t);
+      }
+      break;
+    }
   }
 
   private updateDrive(presses: Press[], t: number, dt: number): void {
@@ -899,7 +1053,7 @@ export class LakeScene implements Scene {
         const a = this.rand() * Math.PI * 2;
         const rr = spread * Math.sqrt(this.rand());
         const p = { x: this.target.x + Math.cos(a) * rr, y: this.target.y + Math.sin(a) * rr };
-        if (inLake(p, 3)) {
+        if (place.inWater(p, 3)) {
           landing = p;
           break;
         }
@@ -1448,7 +1602,7 @@ export class LakeScene implements Scene {
       if (n.kind !== 'jump' || this.jumped.has(i) || b < n.beat) return;
       this.jumped.add(i);
       const s = fight.fishAt(t);
-      const rock = ROCKS.some((k) => k.kind === 'rock' && dist(k, h.pos) < k.r + 70);
+      const rock = !this.isle && ROCKS.some((k) => k.kind === 'rock' && dist(k, h.pos) < k.r + 70);
       const name = rock ? 'ROCK GRIND' : TRICKS[(this.fightsStarted * 3 + i) % TRICKS.length];
       fx.word(s.x, clamp(s.y - 44, 30, H - 40), name, COLORS.jump, { big: true, dur: 0.9 });
       fx.ring(s.x, s.y, 4, 34, 0.5, COLORS.text);
@@ -1666,18 +1820,22 @@ export class LakeScene implements Scene {
     this.fishes.forEach((f, i) => {
       if (f.state === 'gone') {
         // Not while you are sitting on top of the spot.
-        if (t >= f.respawnAt && (dist(this.boat.pos, f.home) > 120 || this.empty.has(i))) this.fishes[i] = this.spawn(i, t, poolFor(SPOTS[i], this.night));
+        if (t >= f.respawnAt && (dist(this.boat.pos, f.home) > 120 || this.empty.has(i))) this.fishes[i] = this.spawn(i, t, poolFor(this.spots[i], this.night));
         return;
       }
+      // On the island, only the fish on the boat's own water are about (and see the fly).
+      const here = !this.isle || Math.abs((f.level ?? 0) - this.rootY) < 1;
+      if (this.isle && (!here || dist(f.pos, this.boat.pos) > 4000)) return;
       // The boat itself scares fish it runs over.
       if (f.state === 'hold' && this.mode === 'drive' && Math.abs(this.boat.speed) > 40 && dist(f.pos, this.boat.pos) < 34) spook(f, this.boat.pos, t, 4);
       // A fish behind the lagoon wall only sees a fly cast from inside.
-      const seen = SPOTS[f.spot]?.walled && !inLagoon(this.boat.pos) ? null : fly;
+      const seen = this.spots[f.spot]?.walled && !inLagoon(this.boat.pos) ? null : fly;
       stepPondFish(f, t, dt, seen, this.beatNow);
     });
   }
 
   private updateCamera(dt: number): void {
+    if (this.isle) return this.updateIsleCamera(dt);
     // Behind the angler, swinging round a little after the boat does.
     if (this.overTarget === 0) this.camYaw += angDiff(this.boat.heading, this.camYaw) * Math.min(1, 3.2 * dt);
     const rate = dt / ((K.swoopBeats * 60) / music.timing.bpm);
@@ -1699,6 +1857,43 @@ export class LakeScene implements Scene {
     this.world.setCamera(s <= 0 ? a : s >= 1 ? b : { pos: a.pos.lerp(b.pos, s), look: a.look.lerp(b.look, s), fov: a.fov + (b.fov - a.fov) * s });
   }
 
+  /**
+   * On the island: the island's own camera (it keeps out of the cliffs), swooping up to the
+   * same overhead view as the lake for a fight. This scene's things sit in the island at
+   * the height of the boat's water, so the two cameras are the same but for that height.
+   */
+  private updateIsleCamera(dt: number): void {
+    const isle = this.isle!;
+    // Slow (ready to cast) or fishing: look down at the water instead of up at the scenery.
+    const fishy = this.mode !== 'drive' || (isle.floating && Math.abs(this.boat.speed) < TUNING.island.fishSpeed);
+    isle.lookDown = clamp(isle.lookDown + (fishy ? 1 : -1) * 1.5 * dt, 0, 1);
+    isle.follow(dt, now());
+    if (isle.floating) this.rootY = isle.height;
+    this.liftY = isle.height + isle.hop - this.rootY;
+    const rate = dt / ((K.swoopBeats * 60) / music.timing.bpm);
+    this.over = clamp(this.over + clamp(this.overTarget - this.over, -rate, rate), 0, 1);
+    this.focus = lerpP(this.focus, this.boat.pos, Math.min(1, K.follow * dt));
+    this.camKick = { x: this.camKick.x * Math.exp(-9 * dt), y: this.camKick.y * Math.exp(-9 * dt) };
+    const phase = this.beatNow - Math.floor(this.beatNow);
+    const pump = this.mode === 'fight' && this.fight?.state === 'running' ? K.pump * J * (1 + 0.5 * this.act) * Math.exp(-phase / K.pumpDecay) : 0;
+    if (this.mode === 'fight' && this.fight) this.fightYaw = this.spinAt(this.fight.beat(now()));
+    const r = isle.camRig();
+    const lift = new THREE.Vector3(0, this.rootY, 0);
+    const a: Rig = { pos: r.pos.sub(lift), look: r.look.sub(lift), fov: r.fov };
+    const s = smooth(this.over);
+    const b = this.fightRig({ x: this.focus.x + this.camKick.x, y: this.focus.y + this.camKick.y }, pump);
+    this.world.setCamera(s <= 0 ? a : s >= 1 ? b : { pos: a.pos.lerp(b.pos, s), look: a.look.lerp(b.look, s), fov: a.fov + (b.fov - a.fov) * s });
+    // and the island's camera to match
+    const lc = this.world.camera;
+    const ic = isle.world3d.camera;
+    ic.position.copy(lc.position).add(lift);
+    ic.quaternion.copy(lc.quaternion);
+    ic.fov = lc.fov;
+    ic.updateProjectionMatrix();
+    ic.updateMatrixWorld();
+    this.world.scene.position.y = this.rootY;
+  }
+
   /** Puts every 3D thing where the game says it is. */
   private syncWorld(t: number, dt: number): void {
     const w = this.world;
@@ -1708,7 +1903,7 @@ export class LakeScene implements Scene {
 
     // Boat: bobs on the beat, leans into turns and tugs.
     const bg = w.boat;
-    const up = Math.max(this.airY, this.climb);
+    const up = Math.max(this.airY, this.climb, this.liftY);
     bg.position.set(this.boat.pos.x, (up > 0 ? 0 : -B.bob * J * beatKick) + this.hopY * J + up, this.boat.pos.y);
     // A wipeout spins it round once.
     const wipe = clamp((t - this.wipeAt) / ((60 / music.timing.bpm) * 1.2), 0, 1);
@@ -1771,7 +1966,7 @@ export class LakeScene implements Scene {
         this.shadowKey[i] = key;
       }
       const sh = this.shadows[i]!;
-      sh.visible = f.state !== 'gone' && f.state !== 'hooked';
+      sh.visible = f.state !== 'gone' && f.state !== 'hooked' && (!this.isle || (Math.abs((f.level ?? 0) - this.rootY) < 1 && dist(f.pos, this.boat.pos) < 4000));
       // At night a shadow is only plain to see in the lantern's light; beyond it, it fades into the water.
       const n = nightness(this.phase);
       const out = clamp((dist(f.pos, this.boat.pos) - TUNING.day.lampRadius * 0.75) / (TUNING.day.lampRadius * 0.5), 0, 1);
@@ -1874,6 +2069,10 @@ export class LakeScene implements Scene {
     const tintTo = this.mode === 'fight' && this.act > 0 ? 0.7 : 0;
     this.tintAmt += clamp(tintTo - this.tintAmt, -2.5 * dt, 2.5 * dt);
     w.setTime(nightness(this.phase), glow(this.phase), ROUND_WATER[Math.max(1, this.act)], this.tintAmt, this.boat.pos, w.camera.position);
+    if (this.isle) {
+      this.isle.setDaylight(nightness(this.phase), glow(this.phase));
+      w.tintLamp(new THREE.Color(this.isle.waterColour));
+    }
     w.updateSplashes(dt);
   }
 
@@ -1960,6 +2159,8 @@ export class LakeScene implements Scene {
     const t = now();
     const phase = this.beatNow - Math.floor(this.beatNow);
     const overhead = this.over > 0.5;
+    // On the island: its map, area and dials, under everything else here (not in a fight).
+    if (this.isle && !overhead && ['drive', 'cast', 'shoot', 'fish', 'strike'].includes(this.mode)) this.isle.draw(c);
 
     // Bubbles over anything that is a monster.
     if (!overhead && this.mode === 'drive' && Math.floor(this.beatNow * 2) % 2 === 0 && phase < 0.06) {
@@ -2100,7 +2301,7 @@ export class LakeScene implements Scene {
       text(c, `LOG ${seen} / ${POND_ORDER.length}`, 6, 6, COLORS.text);
       rect(c, 6, 18, 5, 5, this.lure.color);
       text(c, `${this.lure.name.toUpperCase()}  ${this.lure.help}`, 14, 17, COLORS.text);
-      text(c, '1 2 3 4: lures', 14, 26, COLORS.dim);
+      text(c, this.isle ? 'L: next lure' : '1 2 3 4: lures', 14, 26, COLORS.dim);
       // The clock: sun or moon, the part of the day, and the time.
       const part = partOf(this.phase);
       const isUp = part === 'day' || part === 'dawn';
@@ -2250,6 +2451,7 @@ export class LakeScene implements Scene {
       }
       return;
     }
+    if (this.isle && this.botMode !== 'loop') return; // the island plays its own driving bot
     if (this.botMode === 'drive' || this.botMode === 'boost' || this.botMode === 'jump') {
       if (!input.isDown('KeyW')) input.press('KeyW', t);
       // The triple bot taps three beats and rests one, round and round.
@@ -2293,7 +2495,7 @@ export class LakeScene implements Scene {
     return {
       mode: this.mode,
       view: this.over,
-      boat: { x: this.boat.pos.x, y: this.boat.pos.y, heading: this.boat.heading, speed: this.boat.speed, inLake: inLake(this.boat.pos, B.radius - 0.5), boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak, boosting: this.boat.boosting },
+      boat: { x: this.boat.pos.x, y: this.boat.pos.y, heading: this.boat.heading, speed: this.boat.speed, inLake: place.inWater(this.boat.pos, B.radius - 0.5), boost: this.boostMode, triples: this.triple.streak, streak: this.sling.streak, boosting: this.boat.boosting },
       net: this.net,
       trophy: !!this.trophy || !!this.tossed,
       line: this.lineLen,
@@ -2315,7 +2517,9 @@ export class LakeScene implements Scene {
       maxAir: this.maxAir,
       jumps: this.jumps,
       lastJump: this.lastJump,
-      inLagoon: inLagoon(this.boat.pos),
+      inLagoon: !this.isle && inLagoon(this.boat.pos),
+      level: this.rootY,
+      spots: this.spots.length,
       last: this.last,
       height: this.hooked?.height ?? 0,
       fish: this.fishes.map((f) => ({ species: f.species, state: f.state })),
