@@ -8,6 +8,7 @@
 // world wherever the screen says the fish is. The boat moves through the world, the
 // camera follows the boat, so the lake slides past underneath while the notes hold still.
 
+import { omar } from '../core/omar';
 import * as THREE from 'three';
 import { TUNING, type Judgement } from '../tuning';
 import { now, sfx } from '../core/audio';
@@ -400,6 +401,7 @@ export class LakeScene implements Scene {
       music.setBaseTempo(TUNING.music.bpm);
     }
     if (this.isle) {
+      omar.on = params.omar === '1';
       this.enterIsland(params);
       this.layOutSpots(t);
     } else this.fishes = this.spots.map((s, i) => this.spawn(i, t, poolFor(s, this.night)));
@@ -458,6 +460,7 @@ export class LakeScene implements Scene {
     input.botDriving = false;
     this.botMode = 'none';
     if (this.isle) {
+      omar.on = false;
       usePlace(null);
       this.isle.exit();
       // hand the island back as it was, for driving on its own
@@ -2240,6 +2243,7 @@ export class LakeScene implements Scene {
     const t = now();
     const phase = this.beatNow - Math.floor(this.beatNow);
     const overhead = this.over > 0.5;
+    if (omar.on) textC(c, 'OMAR MODE', W / 2, 4, COLORS.jump);
     // On the island: its map, area and dials, under everything else here (not in a fight).
     if (this.isle && !overhead && ['drive', 'cast', 'shoot', 'fish', 'strike'].includes(this.mode)) this.isle.draw(c);
 

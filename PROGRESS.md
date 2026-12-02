@@ -5,6 +5,12 @@
 **How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or add
 `?scene=island` to the address).
 
+**Omar mode** (menu: Omar mode). The island with every tempo about 1.75 times faster
+(at least 160 beats a minute, up to 230; the cove is 176) and one nightcore track
+everywhere: four on the floor, an off-beat saw bass, supersaw stabs, a fast high
+arpeggio, and a snare roll that builds into a drop every 16 bars. Fights, boosts and
+casting all follow the tempo, so everything is that much faster. Untested by ear.
+
 **Overnight (what you asked for before bed). Everything below is on the island.**
 
 *How to try it:* open `play/fly-game.html`, pick **The island**.

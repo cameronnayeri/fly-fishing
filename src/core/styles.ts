@@ -251,7 +251,32 @@ const sky: Style = (step, t, g, bar, form) => {
   }
 };
 
-export const STYLES: Record<string, Style> = { lake, sea, cove, canyon, gorge, swamp, town, falls, mountain, summit, sky };
+// Omar mode: nightcore / EDM. Four on the floor, an off-beat saw bass, detuned supersaw
+// stabs, a fast high arpeggio, and every 16 bars a snare roll that builds into a drop.
+const ARP16 = [0, 1, 2, 3, 2, 1, 3, 2];
+const omarStyle: Style = (step, t, g, bar, form, spb) => {
+  const c = CHORDS[bar];
+  const s = step % 8;
+  const build = form >= 14; // the last two bars of the form: the build
+  const drop = form === 0 || form === 8; // the first bar after it hits hardest
+  if (s % 2 === 0 && !(form === 15)) kick(t, drop && s === 0 ? 1.1 : 0.9, g);
+  if ((s === 2 || s === 6) && !build) snare(t, g, 0.12);
+  if (build) {
+    // the roll: sixteenths, then thirty-seconds, getting louder
+    const n = form === 14 ? 2 : 4;
+    for (let k = 0; k < n; k++) snare(t + (k * spb) / (n * 2), g, 0.05 + 0.06 * ((s * n + k) / (8 * n)));
+    if (s === 0 && form === 14) hiss(t, spb * 8, 0.05, 6000, g, 0.2); // the riser
+  }
+  hat(t + spb / 4, g, 0.04, 9500); // the sixteenth between
+  if (s % 2 === 1) hat(t, g, 0.09, 7000); // the open hat on the off-beat
+  if (s % 2 === 1) tone(hz(c.root + 12), t, spb * 0.35, 0.09, 'sawtooth', g); // off-beat bass
+  if (s === 0 || s === 3 || s === 6) for (const n of c.tones) for (const d of [0.994, 1, 1.006]) tone(hz(n + 12) * d, t, spb * 0.3, 0.008, 'sawtooth', g); // supersaw
+  const notes = [...c.tones, c.ext[1]];
+  tone(hz(notes[ARP16[s]] + 24), t, spb * 0.2, 0.022, 'square', g); // nightcore arp, high
+  tone(hz(notes[ARP16[(s + 3) % 8]] + 24), t + spb / 4, spb * 0.2, 0.016, 'square', g);
+};
+
+export const STYLES: Record<string, Style> = { lake, sea, cove, canyon, gorge, swamp, town, falls, mountain, summit, sky, omar: omarStyle };
 
 /** The arrangement for each island area (data/island AREA_NAMES order). The summit has its own. */
 export const AREA_STYLES = ['sea', 'cove', 'canyon', 'gorge', 'swamp', 'town', 'falls', 'mountain', 'sky'];

@@ -16,6 +16,7 @@
 // facing a direction with &face=90 (degrees, 0 = east, 90 = south), at another size with
 // &scale=0.5. Keys 1 to 8 jump straight to each area.
 
+import { omar } from '../core/omar';
 import { AREA_STYLES } from '../core/styles';
 import * as THREE from 'three';
 import { now, sfx } from '../core/audio';
@@ -693,6 +694,13 @@ export class IslandScene implements Scene {
 
   /** The music for where the boat is: the area's, with the mountain's tempo climbing with height and slow at the summit. */
   private areaMusic(): { style: string; bpm: number } {
+    const m = this.ownMusic();
+    if (!omar.on) return m;
+    // Omar mode: the same rises and falls, much faster, all of it nightcore
+    return { style: 'omar', bpm: Math.round(Math.max(T.omarMin, Math.min(T.omarMax, m.bpm * T.omarTempo)) / 2) * 2 };
+  }
+
+  private ownMusic(): { style: string; bpm: number } {
     const bpm = T.areaBpm as readonly number[];
     if (this.area !== 7) return { style: AREA_STYLES[this.area], bpm: bpm[this.area] };
     const h = this.yw() / STEP;

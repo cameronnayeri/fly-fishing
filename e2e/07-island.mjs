@@ -252,4 +252,14 @@ async function driveUntil(p, done, secs) {
   await p.close();
 }
 
+// Omar mode: much faster, nightcore.
+{
+  const p = await open(b, '?scene=island&fx=0&omar=1');
+  await sleep(4000); // the tempo changes at the next bar line
+  const m = await p.evaluate(() => ({ style: window.__game.music.style, bpm: window.__game.music.timing.bpm }));
+  check(m.style === 'omar' && m.bpm >= 160, `Omar mode plays the nightcore track, fast (${m.style}, ${Math.round(m.bpm)} beats a minute)`);
+  check(p.errors.length === 0, `no errors ${p.errors.join(' | ')}`);
+  await p.close();
+}
+
 await b.close();

@@ -400,6 +400,10 @@ the map. dont get approval from me until you complete the entire build out."
         warm highlights, pixel clouds, calmer sparkle, darker nights with moonlight.
       Done when: verify passes with unit and browser tests for each part.
 
+- [x] 11.9 Omar mode (Cameron, 2026-12-01): the island for a very experienced osu!
+      player. Menu entry; every area's tempo x1.75 (160 to 230 beats a minute) and one
+      nightcore / EDM arrangement. Done when: it plays the track at 160 or faster (browser test).
+
 **GATE 1 again. Stop.** Cameron drives Crescent Mountain. The questions: does it feel
 vertical enough, do the areas feel distinct, and which places want more in them?
 
