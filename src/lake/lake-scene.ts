@@ -8,6 +8,7 @@
 // world wherever the screen says the fish is. The boat moves through the world, the
 // camera follows the boat, so the lake slides past underneath while the notes hold still.
 
+import { juice } from '../core/juice';
 import { omar } from '../core/omar';
 import * as THREE from 'three';
 import { TUNING, type Judgement } from '../tuning';
@@ -261,6 +262,8 @@ export class LakeScene implements Scene {
   private hint = '';
   private hintUntil = 0;
   private fightOnly: string | null = null;
+  // Omar boss rush (?scene=omarrush): one fight after another, the hardest fish of each zone.
+  private rush: { at: number; next: number; cardAt?: number; results: { key: string; landed: boolean; accuracy: number }[] } | null = null;
   private pendingFight: string | null = null;
 
   // test bot
@@ -281,6 +284,38 @@ export class LakeScene implements Scene {
       draw: (c: Ctx) => self.draw(c),
       view: () => self.view3d(),
     };
+  }
+
+  /** Omar boss rush: the hardest fish of each zone in turn, fast and nightcore. */
+  aliasRush(name: string): Scene {
+    const self = this;
+    return {
+      name,
+      controls: [...this.controls, 'ENTER  on to the next boss (it comes on by itself too)', 'R  start the rush again (at the end)'],
+      enter: (p: Params) => self.enter({ ...p, rush: '1' }),
+      exit: () => self.exit(),
+      update: (dt: number) => self.update(dt),
+      draw: (c: Ctx) => self.draw(c),
+      view: () => self.view3d(),
+    };
+  }
+
+  /** The tempo a rush fight plays at: its zone's Omar tempo. */
+  private rushBpm(zone: number): number {
+    const T = TUNING.island;
+    const base = zone === 9 ? T.mountainTopBpm : (T.areaBpm as readonly number[])[zone];
+    return Math.round(Math.max(T.omarMin, Math.min(T.omarMax, base * T.omarTempo)) / 2) * 2;
+  }
+
+  /** Sets up the next boss: its tempo now, the fight two bars later (once the tempo has changed). */
+  private rushNext(t: number): void {
+    const r = this.rush!;
+    const [key, zone] = TUNING.island.rush[r.at];
+    music.setStyle('omar');
+    music.setBaseTempo(this.rushBpm(zone));
+    r.next = t + (8 * 60) / this.rushBpm(zone) + 0.5;
+    const name = POND[key].name.toUpperCase();
+    this.say(`BOSS ${r.at + 1} of ${TUNING.island.rush.length}: ${name}`, t, 3);
   }
 
   /** Another name for this scene that hooks one ordinary fish after another (for trying the small-fish game). */
@@ -406,6 +441,11 @@ export class LakeScene implements Scene {
       this.layOutSpots(t);
     } else this.fishes = this.spots.map((s, i) => this.spawn(i, t, poolFor(s, this.night)));
     this.fightOnly = params.fightOnly ?? null;
+    this.rush = params.rush === '1' ? { at: 0, next: 0, results: [] } : null;
+    if (this.rush) {
+      this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
+      omar.on = true;
+    }
     // The fight test starts out in open water, well away from the shore.
     if (this.fightOnly && !this.isle) this.boat = makeBoat({ x: 0, y: 900 }, START.heading);
     this.pendingFight = this.fightOnly;
@@ -459,6 +499,12 @@ export class LakeScene implements Scene {
     music.stop();
     input.botDriving = false;
     this.botMode = 'none';
+    if (this.rush) {
+      this.rush = null;
+      omar.on = false;
+      music.setStyle('lake');
+      music.setBaseTempo(TUNING.music.bpm);
+    }
     if (this.isle) {
       omar.on = false;
       usePlace(null);
@@ -603,6 +649,14 @@ export class LakeScene implements Scene {
         this.startSmallOnly(t);
       }
     }
+    if (this.rush && this.mode === 'drive' && !this.card && music.playing) {
+      const r = this.rush;
+      if (r.next === 0 && r.at < TUNING.island.rush.length) this.rushNext(t);
+      else if (r.next > 0 && t > r.next) {
+        r.next = -1; // under way
+        this.pendingFight = TUNING.island.rush[r.at][0];
+      }
+    }
     if (this.pendingFight && t > music.timing.beat0 + 0.05) {
       const key = this.pendingFight;
       this.pendingFight = null;
@@ -613,6 +667,8 @@ export class LakeScene implements Scene {
     const events = input.drain();
     this.events = events;
     const presses = events.filter((p) => p.type === 'down');
+    // the end of a boss rush: R goes again
+    if (this.rush && this.rush.at >= TUNING.island.rush.length && presses.some((p) => p.key === 'KeyR')) this.rush = { at: 0, next: 0, results: [] };
     // The book, the map, the tackle box and the keeper pause everything else.
     if (this.ui.isOpen) {
       this.ui.update(events);
@@ -691,6 +747,11 @@ export class LakeScene implements Scene {
         if (this.over > 0.5) towBoat(this.boat, null, dt);
         else driveBoat(this.boat, 0, 0, dt, 1, B.castDrag);
         if (t - this.card!.at > 0.6) for (const p of presses) if (['Enter', 'Space', 'Mouse0', 'KeyZ', 'KeyX'].includes(p.key)) this.closeCard(t);
+        // in a boss rush the next boss comes on by itself after a few seconds
+        if (this.rush && this.card) {
+          this.rush.cardAt ||= t;
+          if (t - this.rush.cardAt > TUNING.island.rushCard) this.closeCard(t);
+        }
         break;
     }
 
@@ -1499,7 +1560,7 @@ export class LakeScene implements Scene {
     return {
       pos: new THREE.Vector3(b.x - fx_ * back, K.up + K.castUp * cv + this.airY * 0.6, b.y - fy * back),
       look: new THREE.Vector3(b.x + fx_ * K.ahead, this.airY * 0.8, b.y + fy * K.ahead),
-      fov: K.fov + K.boostFov * this.boostView + 4 * this.boostPunch,
+      fov: K.fov + (juice.on ? K.boostFov * this.boostView + 4 * this.boostPunch : 0),
     };
   }
 
@@ -1612,7 +1673,7 @@ export class LakeScene implements Scene {
     if (!a || !b || dist(a, b) < 0.01) return;
     tugDir(this.boat, { x: b.x - a.x, y: b.y - a.y }, amount * (1 + 0.3 * this.act));
     const cu = unit(a, b);
-    this.camKick = { x: this.camKick.x + cu.x * K.kick * J, y: this.camKick.y + cu.y * K.kick * J };
+    if (juice.on) this.camKick = { x: this.camKick.x + cu.x * K.kick * J, y: this.camKick.y + cu.y * K.kick * J };
     // The bow digs in the way it was yanked.
     const u = unit(a, b);
     const bow = { x: this.boat.pos.x + u.x * 22, y: this.boat.pos.y + u.y * 22 };
@@ -1864,6 +1925,12 @@ export class LakeScene implements Scene {
       this.trophy = null;
     }
     if (this.over > 0.5) this.camYaw = this.fightYaw;
+    if (this.rush && this.card) {
+      this.rush.results.push({ key: this.card.sp.key, landed: this.card.landed, accuracy: this.card.accuracy });
+      this.rush.at++;
+      this.rush.next = 0;
+      this.rush.cardAt = 0;
+    }
     this.card = null;
     this.overTarget = 0;
     this.toDrive();
@@ -1925,7 +1992,7 @@ export class LakeScene implements Scene {
     const s = smooth(this.over);
     // The picture punches in on every beat of a fight.
     const phase = this.beatNow - Math.floor(this.beatNow);
-    const pump = this.mode === 'fight' && this.fight?.state === 'running' ? K.pump * J * (1 + 0.5 * this.act) * Math.exp(-phase / K.pumpDecay) : 0;
+    const pump = juice.on && this.mode === 'fight' && this.fight?.state === 'running' ? K.pump * J * (1 + 0.5 * this.act) * Math.exp(-phase / K.pumpDecay) : 0;
     if (this.mode === 'fight' && this.fight) this.fightYaw = this.spinAt(this.fight.beat(now()));
     const a = this.driveRig();
     const b = this.fightRig({ x: this.focus.x + this.camKick.x, y: this.focus.y + this.camKick.y }, pump);
@@ -1950,7 +2017,7 @@ export class LakeScene implements Scene {
     this.focus = lerpP(this.focus, this.boat.pos, Math.min(1, K.follow * dt));
     this.camKick = { x: this.camKick.x * Math.exp(-9 * dt), y: this.camKick.y * Math.exp(-9 * dt) };
     const phase = this.beatNow - Math.floor(this.beatNow);
-    const pump = this.mode === 'fight' && this.fight?.state === 'running' ? K.pump * J * (1 + 0.5 * this.act) * Math.exp(-phase / K.pumpDecay) : 0;
+    const pump = juice.on && this.mode === 'fight' && this.fight?.state === 'running' ? K.pump * J * (1 + 0.5 * this.act) * Math.exp(-phase / K.pumpDecay) : 0;
     if (this.mode === 'fight' && this.fight) this.fightYaw = this.spinAt(this.fight.beat(now()));
     const r = isle.camRig();
     const lift = new THREE.Vector3(0, this.rootY, 0);
@@ -2243,7 +2310,19 @@ export class LakeScene implements Scene {
     const t = now();
     const phase = this.beatNow - Math.floor(this.beatNow);
     const overhead = this.over > 0.5;
-    if (omar.on) textC(c, 'OMAR MODE', W / 2, 4, COLORS.jump);
+    if (omar.on) textC(c, this.rush ? 'OMAR BOSS RUSH' : 'OMAR MODE', W / 2, 4, COLORS.jump);
+    if (!juice.on) textR(c, 'calm (O)', W - 6, H - 30, COLORS.dim);
+    if (this.rush && this.rush.at >= TUNING.island.rush.length && this.mode === 'drive' && !this.card) {
+      const res = this.rush.results;
+      const landed = res.filter((x) => x.landed).length;
+      panel(c, W / 2 - 120, 40, 240, 40 + res.length * 11);
+      textC(c, `BOSS RUSH: ${landed} OF ${res.length} LANDED`, W / 2, 48, landed === res.length ? COLORS.good : COLORS.accent);
+      res.forEach((x, i) => {
+        text(c, POND[x.key].name, W / 2 - 108, 64 + i * 11, x.landed ? COLORS.text : COLORS.miss);
+        textR(c, x.landed ? `${x.accuracy}%` : 'got away', W / 2 + 108, 64 + i * 11, x.landed ? COLORS.good : COLORS.miss);
+      });
+      textC(c, 'R to go again   ESC for the menu', W / 2, 66 + res.length * 11, COLORS.dim);
+    }
     // On the island: its map, area and dials, under everything else here (not in a fight).
     if (this.isle && !overhead && ['drive', 'cast', 'shoot', 'fish', 'strike'].includes(this.mode)) this.isle.draw(c);
 
@@ -2633,6 +2712,7 @@ export class LakeScene implements Scene {
       lastJump: this.lastJump,
       inLagoon: !this.isle && inLagoon(this.boat.pos),
       level: this.rootY,
+      rush: this.rush ? { at: this.rush.at, done: this.rush.results.length } : null,
       ui: this.ui.open,
       coins: pack.coins,
       owned: [...pack.owned],

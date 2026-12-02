@@ -2,6 +2,7 @@
 // One shared instance. Scenes call fx.clear() on enter and fx.draw(c) where they want
 // the effects layered; main.ts advances it every frame and applies the shake.
 
+import { juice } from './juice';
 import { circle, textBigC, textC, type Ctx } from './draw';
 
 interface Particle {
@@ -68,6 +69,7 @@ class Fx {
 
   /** A spray of square bits. `up` biases them upward (splashes). */
   burst(x: number, y: number, n: number, color: string, o: { speed?: number; g?: number; life?: number; size?: number; up?: number } = {}): void {
+    if (!juice.on) return;
     const speed = o.speed ?? 50;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -78,6 +80,7 @@ class Fx {
   }
 
   ring(x: number, y: number, r0: number, r1: number, dur: number, color: string): void {
+    if (!juice.on) return;
     this.rings.push({ x, y, r0, r1, start: this.t, dur, color });
   }
 
@@ -86,6 +89,7 @@ class Fx {
   }
 
   shake(amp: number, dur = 0.25): void {
+    if (!juice.on) return;
     if (amp >= this.shakeAmp * (this.shakeLeft / this.shakeDur)) {
       this.shakeAmp = amp;
       this.shakeDur = dur;

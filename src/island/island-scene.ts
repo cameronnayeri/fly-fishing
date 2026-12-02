@@ -16,6 +16,7 @@
 // facing a direction with &face=90 (degrees, 0 = east, 90 = south), at another size with
 // &scale=0.5. Keys 1 to 8 jump straight to each area.
 
+import { juice } from '../core/juice';
 import { omar } from '../core/omar';
 import { AREA_STYLES } from '../core/styles';
 import * as THREE from 'three';
@@ -108,6 +109,7 @@ export class IslandScene implements Scene {
   private high = false; // V: a view from high above, to see the whole world
   private fx = true; // G: shadows, sky, moving water, glow
   private fxFlash = 0;
+  private fxShown = true; // what the world is actually showing (G and the calm switch together)
   private pixel = TUNING.islandFx.pixelSize as number; // P: screen pixels per world pixel, with effects on
   // Camera controls (drag, Q/E, wheel, [ ], C resets), on top of the usual follow camera.
   private camYaw = 0; // radians round the boat from straight behind
@@ -208,7 +210,8 @@ export class IslandScene implements Scene {
       }
     }
     this.fx = fx !== '0';
-    this.world.setEffects(this.fx);
+    this.fxShown = this.fx && juice.on;
+    this.world.setEffects(this.fxShown);
     const px = Number(params.pixel ?? recall(PIXEL_KEY));
     if ((TUNING.islandFx.pixelSizes as readonly number[]).includes(px)) this.pixel = px;
     this.world.setPixel(this.pixel);
@@ -494,7 +497,6 @@ export class IslandScene implements Scene {
       if (p.key === 'KeyV') this.high = !this.high;
       if (p.key === 'KeyG') {
         this.fx = !this.fx;
-        this.world!.setEffects(this.fx);
         this.fxFlash = 2;
         remember(FX_KEY, this.fx ? '1' : '0');
       }
@@ -516,6 +518,12 @@ export class IslandScene implements Scene {
     this.fxFlash = Math.max(0, this.fxFlash - dt);
     this.camFlash = Math.max(0, this.camFlash - dt);
     this.steerCamera(dt);
+    // the calm switch (O) turns the effects off too, and back to how G left them
+    const want = this.fx && juice.on;
+    if (want !== this.fxShown) {
+      this.fxShown = want;
+      this.world!.setEffects(want);
+    }
   }
 
   /** Driving: the dials, the area keys, the boost, the boat on the water, waterfalls, throws. */
@@ -794,7 +802,7 @@ export class IslandScene implements Scene {
       this.look.set(p.x + f.x * T.camAhead, this.y + T.camLift * (1 - this.lookDown) + (T.camBack + T.camAhead) * Math.tan(this.pitch), p.y + f.y * T.camAhead);
     }
     const fast = Math.max(0, (this.boat.speed - B.maxSpeed) / (topSpeed(B.boostLevels) - B.maxSpeed));
-    this.fov = TUNING.camera.fov + TUNING.camera.boostFov * Math.min(1, air ? 1 : fast);
+    this.fov = TUNING.camera.fov + (juice.on ? TUNING.camera.boostFov * Math.min(1, air ? 1 : fast) : 0);
     if (!this.high) {
       // However far it tips up toward the scenery, the boat stays in the lower part of the picture.
       const toBoat = new THREE.Vector3(p.x, this.y + this.hopY + 12, p.y).sub(this.cam);

@@ -404,6 +404,11 @@ the map. dont get approval from me until you complete the entire build out."
       player. Menu entry; every area's tempo x1.75 (160 to 230 beats a minute) and one
       nightcore / EDM arrangement. Done when: it plays the track at 160 or faster (browser test).
 
+- [x] 11.10 Omar boss rush and the calm switch (Cameron, 2026-12-01). Menu: Omar boss
+      rush, the hardest fish of each zone back to back, each at its zone's Omar tempo, with
+      results at the end. O anywhere turns off the flashy extras. Done when: the rush runs
+      two bosses in a row, faster the second time, and O switches (browser test 11).
+
 **GATE 1 again. Stop.** Cameron drives Crescent Mountain. The questions: does it feel
 vertical enough, do the areas feel distinct, and which places want more in them?
 

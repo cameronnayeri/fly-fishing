@@ -5,6 +5,18 @@
 **How to try it:** open `play/fly-game.html`, pick **The island** on the menu (or add
 `?scene=island` to the address).
 
+**Omar boss rush** (menu: Omar boss rush). Nine fights back to back, the hardest fish
+of each zone: Glass Ray, Emberfin, Lumen Moth, Bogwump, Bellringer, Spraywing, Bluefin,
+Halcyon, and last the Frostjaw at the mountain top's tempo (230). Each at its zone's
+Omar tempo on the nightcore track. The next boss comes on by itself a few seconds after
+the catch card (ENTER skips ahead). At the end, a list of what you landed and how
+cleanly; R goes again.
+
+**The calm switch: O, anywhere.** Turns off the island's effects, particle bursts and
+rings, screen shake, the camera pump and kicks in fights, and the zoom out when
+boosting. The words that tell you how a hit was timed stay. Press O again to bring it
+all back. It is remembered.
+
 **Omar mode** (menu: Omar mode). The island with every tempo about 1.75 times faster
 (at least 160 beats a minute, up to 230; the cove is 176) and one nightcore track
 everywhere: four on the floor, an off-beat saw bass, supersaw stabs, a fast high

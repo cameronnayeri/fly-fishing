@@ -24,6 +24,7 @@ export class MenuScene implements Scene {
     { label: 'Go fishing', note: () => 'take the boat out', go: () => scenes.goto('pond') },
     { label: 'The island', note: () => 'Crescent Mountain, with fishing and day and night', go: () => scenes.goto('island') },
     { label: 'Omar mode', note: () => 'the island, much faster, nightcore: for osu! players', go: () => scenes.goto('island', { omar: '1' }) },
+    { label: 'Omar boss rush', note: () => 'the hardest fish of every zone, back to back', go: () => scenes.goto('omarrush') },
     { label: 'Fish models', note: () => 'click through the new fish models and skins', go: () => scenes.goto('fishview') },
     { label: 'Monster log', note: () => `${Object.keys(tally(pond.catches)).length} of ${POND_ORDER.length} found`, go: () => scenes.goto('pondlog') },
     { label: 'Calibrate timing', note: () => (save.calibrated ? `offset ${Math.round(save.offset * 1000)} ms` : 'do this first'), go: () => scenes.goto('calibrate') },

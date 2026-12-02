@@ -1,5 +1,6 @@
 // Entry point: sets up the screen, input and scenes, then runs the frame loop.
 
+import { juice, toggleJuice } from './core/juice';
 import { audio, audioRunning, now, toggleMute } from './core/audio';
 import { COLORS } from './core/colors';
 import { panel, rect, text, textC } from './core/draw';
@@ -39,6 +40,7 @@ scenes.add(river.alias('fight'));
 const lake = new LakeScene();
 scenes.add(lake);
 scenes.add(lake.alias('pondfight'));
+scenes.add(lake.aliasRush('omarrush'));
 scenes.add(lake.aliasSmall('pondsmall'));
 scenes.add(new PondLogScene());
 const fishView = new FishViewScene();
@@ -70,6 +72,7 @@ scenes.goto(params.scene ?? 'menu', params);
   island,
   islandFish,
   fishView,
+  juice,
   get scene() {
     return scenes.current?.name;
   },
@@ -96,6 +99,7 @@ function step(t: number): void {
   for (const p of input.peekGlobal()) {
     if (p.key === 'KeyH') showControls = !showControls;
     if (p.key === 'KeyM') toggleMute();
+    if (p.key === 'KeyO') toggleJuice(); // the calm switch: no flashy extras
     if (p.key === 'Escape' && scenes.current?.name !== 'menu' && !scenes.current?.wantsEscape?.()) {
       fx.clear();
       scenes.goto('menu');
@@ -122,7 +126,7 @@ function step(t: number): void {
   s.draw(c);
 
   if (showControls) {
-    const lines = ['CONTROLS', '', ...s.controls, '', 'H  hide this card', 'M  mute', 'ESC  back to menu'];
+    const lines = ['CONTROLS', '', ...s.controls, '', 'H  hide this card', 'M  mute', 'O  calm: no flashy extras (on / off)', 'ESC  back to menu'];
     const h = lines.length * 9 + 12;
     panel(c, 120, (H - h) / 2, 240, h);
     lines.forEach((l, i) => text(c, l, 130, (H - h) / 2 + 8 + i * 9, i === 0 ? COLORS.accent : COLORS.text));

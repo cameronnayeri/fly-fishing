@@ -248,7 +248,13 @@ export const TUNING = {
     summitHeight: 104,
     omarTempo: 1.75, // Omar mode: every area's tempo times this...
     omarMin: 160, // ...but never slower than this, or faster than omarMax
-    omarMax: 230, // height steps from which the summit's slow music plays
+    omarMax: 230,
+    // Omar boss rush: the hardest fish of each zone in turn, each at its zone's Omar tempo.
+    rush: [
+      ['glassray', 1], ['emberfin', 2], ['lumenmoth', 3], ['bogwump', 4], ['bellringer', 5],
+      ['spraywing', 6], ['bluefin', 0], ['halcyon', 8], ['frostjaw', 9], // 9: the mountain top, fastest of all
+    ] as [string, number][],
+    rushCard: 5, // seconds the catch card stays up in a boss rush before the next boss // height steps from which the summit's slow music plays
     fishSpeed: 120, // with the fishing on: below this speed the camera eases down to look at the water, so you can aim
     trees: 2, // one tree for every this many forest squares (fewer = quicker to draw)
     mapSize: 96, // px: the little map in the corner
